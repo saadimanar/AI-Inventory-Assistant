@@ -86,10 +86,40 @@ cd frontend && npm run lint
 
 ## Deployment
 
+Production deploys are automated by GitHub Actions ([`.github/workflows/ci-cd.yml`](./.github/workflows/ci-cd.yml)). Every push to `main` that passes the frontend build check deploys both targets:
+
 | Target | Directory | Notes |
 |--------|-----------|-------|
-| **Vercel** | `frontend/` | Set Root Directory to `frontend`. Configure `NEXT_PUBLIC_API_URL` to point to the production API. |
-| **AWS ECS/Fargate** | `backend/` | `docker build -t inventory-api ./backend`. Push to ECR and deploy as a service. Set `OPENSEARCH_URL` to your Amazon OpenSearch Service endpoint. |
+| **Vercel** | `frontend/` | Deployed with the Vercel CLI (`vercel pull` → `vercel build --prod` → `vercel deploy --prebuilt --prod`). Root Directory is `frontend`. Configure `NEXT_PUBLIC_API_URL` in Vercel to point to the production API. |
+| **AWS EC2 (via ECR)** | `backend/` | CI builds a `linux/arm64` image (`docker build --platform linux/arm64 ./backend`), pushes it to ECR as `inventory-api:latest` in `us-east-1`, then SSHes into the EC2 host as `ec2-user`, pulls the image, and replaces the `inventory-api` container. |
+
+### EC2 host requirements
+
+The deploy step assumes the EC2 instance (ARM64, e.g. Graviton) already has:
+
+- Docker installed and the AWS CLI able to authenticate to ECR (e.g. via an instance role with ECR pull permissions).
+- A Docker network named `app_default`.
+- An OpenSearch container named `inventory-opensearch` on that network listening on port `9200` — the API connects via `OPENSEARCH_URL=http://inventory-opensearch:9200`.
+- A reverse proxy forwarding public HTTPS traffic to the API, which is bound to `127.0.0.1:8000` only.
+
+The API container runs with `--restart always`. Each deploy removes the old container before starting the new one, so expect a brief interruption.
+
+### GitHub Actions secrets
+
+| Secret | Used for |
+|--------|----------|
+| `VERCEL_TOKEN` | Vercel CLI deploy |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | ECR login and image push |
+| `EC2_HOST`, `EC2_SSH_PRIVATE_KEY` | SSH access to the EC2 host |
+| `PRODUCTION_DB_URL` | `DATABASE_URL` for the API container |
+| `OPENAI_API_KEY` | Embeddings and intent extraction |
+| `SUPABASE_URL`, `SUPABASE_JWT_SECRET` | JWT verification |
+
+`CORS_ORIGINS` is set directly in the workflow; update it there when adding a frontend domain.
+
+### Manual backend deploy
+
+To deploy without CI, reproduce the workflow steps: build with `--platform linux/arm64`, push to ECR, then on the EC2 host `docker pull` the image and `docker run` it with the same name, network, port binding, and environment variables as in `ci-cd.yml`.
 
 Production auth:
 

@@ -42,13 +42,13 @@ flowchart TB
         SupabaseAuth["Supabase Auth<br/>(JWT / JWKS)"]
     end
 
-    subgraph API["Python API (FastAPI + Gunicorn)"]
+    subgraph API["Python API (FastAPI + Gunicorn, Docker on EC2)"]
         FastAPI["REST Endpoints<br/>/api/items, /api/folders,<br/>/api/chat/search, /api/search"]
     end
 
     subgraph Data
         Postgres["Supabase PostgreSQL<br/>(source of truth)"]
-        OpenSearch["OpenSearch<br/>(hybrid search index)"]
+        OpenSearch["OpenSearch container on EC2<br/>(hybrid search index)"]
         OpenAI["OpenAI API<br/>(embeddings + intent extraction)"]
     end
 
@@ -68,7 +68,7 @@ flowchart TB
 | **OpenSearch for semantic search** | Offloads vector + full-text hybrid queries from Postgres. kNN HNSW index on 1536-dim embeddings with a custom hybrid search pipeline (min-max normalization + arithmetic mean). |
 | **Write-through indexing** | Items are embedded and indexed in OpenSearch synchronously on create/update; deleted on remove. Keeps search consistent without a separate queue. |
 | **LLM as query planner, not data store** | GPT-4o-mini parses natural language into structured filters + semantic query strings; all data retrieval runs against Postgres/OpenSearch. |
-| **Containerized API for AWS** | Multi-stage Dockerfile with Gunicorn + Uvicorn workers, health checks, and non-root user — ready for ECS/Fargate deployment. |
+| **Containerized API on AWS EC2** | Multi-stage Dockerfile with Gunicorn + Uvicorn workers, health checks, and non-root user. Built as a `linux/arm64` image and run with Docker on a single EC2 instance alongside a self-hosted OpenSearch container — simple and low-cost for current traffic. |
 | **Frontend on Vercel** | Next.js standalone output; static + SSR with Supabase SSR client for session management. |
 
 ### Search flow
@@ -122,7 +122,15 @@ RESTful endpoints scoped by authenticated user ID (`sub` from JWT). Key routes:
 
 ### Testing & CI/CD
 
-No automated test suite or CI/CD pipeline is included in this repository. Linting is available via `npm run lint` in the frontend.
+A GitHub Actions workflow ([`.github/workflows/ci-cd.yml`](./.github/workflows/ci-cd.yml)) runs on every push and pull request to `main`:
+
+1. **CI** — installs frontend dependencies (`npm ci`) and runs a production `npm run build` as a build check.
+2. **CD** (pushes to `main` only, after CI passes):
+   - **Frontend** — builds and deploys to Vercel production via the Vercel CLI.
+   - **Backend** — builds a `linux/arm64` image of `./backend` (via QEMU), verifies the architecture, and pushes it to Amazon ECR as `inventory-api:latest`.
+   - **Rollout** — SSHes into the EC2 host, pulls the new image, removes the running `inventory-api` container, and starts a new one with production secrets injected as environment variables from GitHub Secrets.
+
+There is no automated test suite yet, and the lint step is currently disabled in CI. Linting is available locally via `npm run lint` in the frontend.
 
 ---
 
@@ -143,13 +151,15 @@ No automated test suite or CI/CD pipeline is included in this repository. Lintin
 
 ## Current Infrastructure
 
-The production API runs as a containerized FastAPI service on AWS. Postgres and auth are handled by Supabase; the frontend is deployed on Vercel — see the architectural decisions table above for rationale.
+The production API runs as a Docker container on a single AWS EC2 instance (ARM64, `us-east-1`). Postgres and auth are handled by Supabase; the frontend is deployed on Vercel — see the architectural decisions table above for rationale. Deployments are automated by GitHub Actions (see [Testing & CI/CD](#testing--cicd)).
 
 | Service | Role in the platform |
 |---------|---------------------|
-| **Amazon ECS / Fargate** | Runs the containerized FastAPI API (`backend/Dockerfile`). Gunicorn manages 2 Uvicorn workers with a 120s timeout for LLM/search workloads. |
-| **Amazon ECR** | Stores the API container image built via `docker build -t inventory-api ./backend`. |
-| **Amazon OpenSearch Service** | Production search index. The API connects via `OPENSEARCH_URL` with optional basic auth (`OPENSEARCH_USERNAME` / `OPENSEARCH_PASSWORD`) and TLS (`OPENSEARCH_VERIFY_CERTS`). Locally, OpenSearch runs as a Docker Compose service. |
+| **Amazon EC2** | Hosts the production containers on a shared Docker network (`app_default`). The `inventory-api` container (`backend/Dockerfile`) runs with `--restart always` and is bound to `127.0.0.1:8000`, so public traffic reaches it through a reverse proxy on the host. Gunicorn manages 2 Uvicorn workers with a 120s timeout for LLM/search workloads. |
+| **Amazon ECR** | Stores the `inventory-api:latest` ARM64 image pushed by the CI/CD pipeline; the EC2 host pulls it on each deploy. |
+| **OpenSearch (self-hosted)** | Production search index runs as the `inventory-opensearch` container on the same EC2 host; the API connects via `OPENSEARCH_URL=http://inventory-opensearch:9200`. Optional basic auth (`OPENSEARCH_USERNAME` / `OPENSEARCH_PASSWORD`) and TLS (`OPENSEARCH_VERIFY_CERTS`) are supported for a managed cluster. Locally, OpenSearch runs as a Docker Compose service. |
+| **Vercel** | Hosts the Next.js frontend; deployed to production by the CI/CD pipeline. |
+| **Supabase** | Managed PostgreSQL (source of truth) and authentication. |
 
 ---
 
