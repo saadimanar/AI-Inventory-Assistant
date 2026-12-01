@@ -680,9 +680,8 @@ def _run_hybrid_search(user_id: str, body: SearchRequest) -> list[dict[str, Any]
     f = body.filters
 
     if body.filter_only or (len(semantic) < 2 and not fts_query):
-        return _structured_search(
-            user_id, body.limit, f, semantic if len(semantic) >= 2 else None
-        )
+        # Filters only: the raw message is not a phrase items should contain.
+        return _structured_search(user_id, body.limit, f, None)
 
     query_text = (fts_query or semantic).strip()
     if len(query_text) < 2:
@@ -759,8 +758,12 @@ def _structured_search(
         conditions.append("quantity >= :min_quantity")
         params["min_quantity"] = f.min_quantity
     if f.tags and len(f.tags) > 0:
-        conditions.append("tags && :tags")
-        params["tags"] = f.tags
+        conditions.append(
+            "EXISTS (SELECT 1 FROM unnest(tags) AS tag WHERE lower(tag) = ANY(:tags))"
+        )
+        params["tags"] = [tag.lower() for tag in f.tags]
+    if f.low_stock_only:
+        conditions.append("quantity <= min_quantity")
 
     if semantic_query and semantic_query.strip():
         for idx, word in enumerate(semantic_query.strip().split()):
@@ -781,11 +784,4 @@ def _structured_search(
     with engine.connect() as conn:
         rows = conn.execute(sql, params).fetchall()
 
-    items = [row_to_item_json(r) for r in rows]
-    if f.low_stock_only:
-        items = [
-            i
-            for i in items
-            if int(i["quantity"]) <= int(i["min_quantity"])
-        ]
-    return items
+    return [row_to_item_json(r) for r in rows]
