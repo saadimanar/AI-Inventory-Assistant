@@ -758,8 +758,10 @@ def _structured_search(
         conditions.append("quantity >= :min_quantity")
         params["min_quantity"] = f.min_quantity
     if f.tags and len(f.tags) > 0:
-        conditions.append("tags && :tags")
-        params["tags"] = f.tags
+        conditions.append(
+            "EXISTS (SELECT 1 FROM unnest(tags) AS tag WHERE lower(tag) = ANY(:tags))"
+        )
+        params["tags"] = [tag.lower() for tag in f.tags]
     if f.low_stock_only:
         conditions.append("quantity <= min_quantity")
 
