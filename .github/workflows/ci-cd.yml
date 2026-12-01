@@ -50,6 +50,11 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
 
+    # Rollouts swap containers by name, so two must never overlap.
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+
     env:
       AWS_REGION: us-east-1                  
       ECR_REPOSITORY: inventory-api     
@@ -57,6 +62,22 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4.2.2 # Updated to remove Node deprecation warning
+
+      # --- PREFLIGHT: fail before Vercel or ECR are touched if EC2 is not ready ---
+      - name: Check EC2 Is Ready
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ec2-user
+          key: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+          script: |
+            set -eu
+            docker network inspect app_default > /dev/null
+            if [ -z "$(docker ps -q --filter 'name=^/?inventory-opensearch$')" ]; then
+              echo "ERROR: inventory-opensearch is not running on the EC2 host"
+              exit 1
+            fi
+            echo "EC2 host is ready"
 
       # --- STEP A: VERCEL FRONTEND DEPLOYMENT ---
       - name: Install Vercel CLI
@@ -120,30 +141,121 @@ jobs:
           username: ec2-user
           key: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
           script: |
+            set -euo pipefail
+
+            IMAGE="${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:latest"
+            APP=inventory-api
+            CANDIDATE=inventory-api-candidate
+            PREVIOUS=inventory-api-previous
+            SWAPPING=false
+
+            exists() { docker container inspect "$1" > /dev/null 2>&1; }
+
+            # Usage: start_api NAME [extra docker run flags]
+            start_api() {
+              local name="$1"
+              shift
+              docker run -d \
+                --name "$name" \
+                --network app_default \
+                "$@" \
+                -e DATABASE_URL="${{ secrets.PRODUCTION_DB_URL }}" \
+                -e OPENAI_API_KEY="${{ secrets.OPENAI_API_KEY }}" \
+                -e OPENSEARCH_URL="http://inventory-opensearch:9200" \
+                -e SUPABASE_URL="${{ secrets.SUPABASE_URL }}" \
+                -e SUPABASE_JWT_SECRET="${{ secrets.SUPABASE_JWT_SECRET }}" \
+                -e ALLOW_MOCK_AUTH="false" \
+                -e CORS_ORIGINS="https://www.inventorygent.com,https://inventorygent.com,https://ai-inventory-assistant-frontend.vercel.app" \
+                "$IMAGE"
+            }
+
+            # Wait up to ~2 minutes for /health; stop early if the container exits.
+            wait_healthy() {
+              for _ in $(seq 1 60); do
+                if docker exec "$1" curl -sf -m 5 http://127.0.0.1:8000/health > /dev/null 2>&1; then
+                  return 0
+                fi
+                if [ -z "$(docker ps -q --filter "name=^/?$1$")" ]; then
+                  echo "ERROR: $1 stopped running"
+                  return 1
+                fi
+                sleep 2
+              done
+              echo "ERROR: $1 did not become healthy in time"
+              return 1
+            }
+
+            on_exit() {
+              status=$?
+              trap - EXIT
+              set +e
+              docker rm -f "$CANDIDATE" > /dev/null 2>&1
+              if [ "$SWAPPING" = true ]; then
+                echo "Rollout failed. Restoring the previous container."
+                if exists "$PREVIOUS"; then
+                  docker rm -f "$APP" > /dev/null 2>&1
+                  docker rename "$PREVIOUS" "$APP"
+                fi
+                docker start "$APP" > /dev/null
+                if wait_healthy "$APP"; then
+                  echo "Previous version restored."
+                else
+                  echo "CRITICAL: the previous version is not healthy. Manual action needed."
+                fi
+                [ "$status" -ne 0 ] || status=1
+              fi
+              exit "$status"
+            }
+            trap on_exit EXIT
+            trap 'exit 1' HUP INT TERM
+            # A dropped SSH connection must not kill the script before it can roll back.
+            trap '' PIPE
+
+            # Recover from a rollout that was interrupted before it could clean up.
+            docker rm -f "$CANDIDATE" > /dev/null 2>&1 || true
+            if exists "$PREVIOUS"; then
+              docker rm -f "$APP" > /dev/null 2>&1 || true
+              docker rename "$PREVIOUS" "$APP"
+              docker start "$APP"
+            fi
+
             aws ecr get-login-password --region ${{ env.AWS_REGION }} \
               | docker login \
                 --username AWS \
                 --password-stdin ${{ steps.login-ecr.outputs.registry }}
 
-            docker pull \
-              ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:latest
+            docker pull "$IMAGE"
 
-            # Remove the current API container.
-            docker rm -f inventory-api || true
+            # 1. Start-test the new image while the current version keeps serving.
+            start_api "$CANDIDATE"
+            if ! wait_healthy "$CANDIDATE"; then
+              docker logs --tail 40 "$CANDIDATE" 2>&1 || true
+              echo "New image failed its start test. The running version was not touched."
+              exit 1
+            fi
+            if ! docker exec "$CANDIDATE" python -c "from main import engine, text; engine.connect().execute(text('SELECT 1'))"; then
+              echo "New image cannot query the database. The running version was not touched."
+              exit 1
+            fi
+            docker rm -f "$CANDIDATE" > /dev/null
 
             # Remove the legacy backend container that caused the port conflict.
-            docker rm -f inventory-backend-container || true
+            docker rm -f inventory-backend-container > /dev/null 2>&1 || true
 
-            docker run -d \
-              --name inventory-api \
-              --network app_default \
-              --restart always \
-              -p 127.0.0.1:8000:8000 \
-              -e DATABASE_URL="${{ secrets.PRODUCTION_DB_URL }}" \
-              -e OPENAI_API_KEY="${{ secrets.OPENAI_API_KEY }}" \
-              -e OPENSEARCH_URL="http://inventory-opensearch:9200" \
-              -e SUPABASE_URL="${{ secrets.SUPABASE_URL }}" \
-              -e SUPABASE_JWT_SECRET="${{ secrets.SUPABASE_JWT_SECRET }}" \
-              -e ALLOW_MOCK_AUTH="false" \
-              -e CORS_ORIGINS="https://www.inventorygent.com,https://inventorygent.com,https://ai-inventory-assistant-frontend.vercel.app" \
-              ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:latest
+            # 2. Swap, keeping the current container until the new one is healthy.
+            if exists "$APP"; then
+              SWAPPING=true
+              docker stop "$APP"
+              docker rename "$APP" "$PREVIOUS"
+            fi
+            # No restart policy yet, so a crash is detected at once instead of looping.
+            start_api "$APP" -p 127.0.0.1:8000:8000
+
+            # 3. Check the new version, including the port the reverse proxy uses.
+            wait_healthy "$APP"
+            curl -sf -m 10 http://127.0.0.1:8000/health > /dev/null
+
+            docker update --restart always "$APP" > /dev/null
+            SWAPPING=false
+            docker rm -f "$PREVIOUS" > /dev/null 2>&1 || true
+            echo "Deployed successfully."
