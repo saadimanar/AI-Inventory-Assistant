@@ -202,10 +202,9 @@ def chat_search(
     if not message:
         raise HTTPException(status_code=400, detail="message is required")
 
-    previous_filters = body.applied_filters
-
     try:
-        extraction = extract_search_params(message, previous_filters)
+        # Each message is a new search; earlier filters must not carry over.
+        extraction = extract_search_params(message)
     except HTTPException:
         raise
     except Exception:
