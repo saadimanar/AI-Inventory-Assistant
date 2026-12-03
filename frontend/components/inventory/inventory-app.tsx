@@ -5,9 +5,12 @@ import { useRouter, useSearchParams, usePathname } from "next/navigation"
 import { toast } from "sonner"
 import { AppShell } from "./app-shell"
 import { Sidebar } from "./sidebar"
+import { TopBar } from "./top-bar"
+import { EMPTY_FILTERS, PriceFilter, TagFilter, activeFilterCount, applyItemFilters, type ItemFilters } from "./item-filters"
+import { Button } from "@/components/ui/button"
+import { CloudOff, RotateCcw } from "lucide-react"
 import { Dashboard } from "./dashboard"
 import { Toolbar, ToolbarListActions } from "./toolbar"
-import { SetFoldersIcon } from "./dashboard"
 import { ContentWindow } from "./content-window"
 import { ItemGrid } from "./item-grid"
 import { LoadingSkeleton } from "./loading-skeleton"
@@ -17,7 +20,6 @@ import { ItemDetailPanel } from "./item-detail-panel"
 import { DeleteDialog } from "./delete-dialog"
 import { DashboardFolderDrawer } from "./dashboard-folder-drawer"
 import { Settings } from "./settings"
-import { Button } from "@/components/ui/button"
 import type { InventoryItem, Folder, ViewMode, SortField, SortDirection } from "@/lib/inventory-types"
 import { cn } from "@/lib/utils"
 import {
@@ -65,11 +67,14 @@ export function InventoryApp() {
   const [lowStockItems, setLowStockItems] = useState<InventoryItem[]>([])
   const [userDisplayName, setUserDisplayName] = useState("User")
   const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const [itemFilters, setItemFilters] = useState<ItemFilters>(EMPTY_FILTERS)
 
   // Load data
   const loadData = useCallback(async () => {
     try {
       setIsLoading(true)
+      setLoadError(false)
       const [itemsData, foldersData, lowStockData, displayName] = await Promise.all([
         getItems(),
         getFolders(),
@@ -82,6 +87,7 @@ export function InventoryApp() {
       setUserDisplayName(displayName)
     } catch (error) {
       console.error("Error loading data:", error)
+      setLoadError(true)
     } finally {
       setIsLoading(false)
     }
@@ -162,6 +168,14 @@ export function InventoryApp() {
 
     return result
   }, [currentView, currentFolderId, searchQuery, sortField, sortDirection, items, lowStockItems])
+
+  // View-only tag/price filters, applied after search + sort
+  const visibleItems = useMemo(() => applyItemFilters(displayedItems, itemFilters), [displayedItems, itemFilters])
+  const isFiltered = searchQuery !== "" || activeFilterCount(itemFilters) > 0
+  const clearFilters = () => {
+    setSearchQuery("")
+    setItemFilters(EMPTY_FILTERS)
+  }
 
   // Get recently updated items for dashboard
   const recentItems = useMemo(() => {
@@ -301,6 +315,12 @@ export function InventoryApp() {
     setSelectedItem(item)
   }
 
+  /** Open an item from anywhere: the detail panel lives in the list views. */
+  const openItem = (item: InventoryItem) => {
+    if (!["all-items", "low-stock", "folder"].includes(currentView)) handleViewChange("all-items")
+    handleSelectItem(item)
+  }
+
   const handleViewChange = (view: string) => {
     setCurrentView(view)
     setSearchQuery("")
@@ -320,14 +340,14 @@ export function InventoryApp() {
       case "dashboard":
         return { title: "Dashboard", subtitle: "Overview of your inventory" }
       case "all-items":
-        return { title: "All Items", subtitle: `${items.length} total items` }
+        return { title: "All items", subtitle: `${items.length} ${items.length === 1 ? "item" : "items"}` }
       case "low-stock":
-        return { title: "Low Stock", subtitle: `${lowStockItems.length} items need attention` }
+        return { title: "Low stock", subtitle: `${lowStockItems.length} ${lowStockItems.length === 1 ? "item needs" : "items need"} attention` }
       case "folder":
         const folder = folders.find((f) => f.id === currentFolderId)
         return {
           title: folder?.name || "Folder",
-          subtitle: `${displayedItems.length} items in this folder`,
+          subtitle: `${folder?.itemCount ?? 0} ${folder?.itemCount === 1 ? "item" : "items"} in this folder`,
         }
       case "settings":
         return { title: "Settings", subtitle: "Manage your preferences" }
@@ -349,12 +369,12 @@ export function InventoryApp() {
         currentView={currentView}
         currentFolderId={currentFolderId}
         lowStockCount={lowStockItems.length}
+        itemCount={loadError ? undefined : items.length}
         onViewChange={handleViewChange}
         onFolderSelect={setCurrentFolderId}
         onAddFolder={handleAddFolder}
         onRenameFolder={handleRenameFolder}
         onDeleteFolder={handleDeleteFolder}
-        aiSearchHref="/ai-search"
         isSidebarCollapsed={isSidebarCollapsed}
         onToggleSidebar={toggleSidebar}
       />
@@ -362,29 +382,28 @@ export function InventoryApp() {
       {/* Main Content - margin when sidebar visible (RTL: ms) */}
       <main
         className={cn(
-          "flex min-w-0 flex-1 flex-col overflow-x-hidden pt-14 lg:pt-0 mac-transition",
-          "lg:ms-64",
-          isSidebarCollapsed && "lg:ms-16"
+          "flex min-w-0 flex-1 flex-col overflow-x-clip mac-transition",
+          isSidebarCollapsed ? "lg:ms-sidebar-collapsed" : "lg:ms-sidebar"
         )}
       >
-        <div className="flex min-w-0 flex-1 flex-col gap-0 px-4 pb-4 pt-2 lg:px-6 lg:pb-6 lg:pt-6">
-          {/* Same toolbar/header on every page */}
+        <TopBar
+          folders={folders}
+          displayName={userDisplayName}
+          lowStockItems={lowStockItems}
+          onAddItem={handleAddItem}
+          onAddFolder={handleAddFolder}
+          onOpenSettings={() => handleViewChange("settings")}
+          onViewLowStock={() => handleViewChange("low-stock")}
+          onSelectItem={openItem}
+        />
+        <div className="flex min-w-0 flex-1 flex-col gap-0 px-4 pb-6 pt-2 lg:px-8 lg:pb-8">
+          {/* Page header (Home has its own welcome row) */}
+          {currentView !== "dashboard" && !loadError && (
           <Toolbar
             title={title}
             subtitle={subtitle}
             children={
-              currentView === "dashboard" ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="default"
-                  className="ms-auto min-h-[44px] shrink-0 rounded-lg border-border hover:bg-accent mac-transition sm:min-h-0"
-                  onClick={() => setFolderDrawerOpen(true)}
-                >
-                  <SetFoldersIcon className="me-2 h-5 w-5" />
-                  Set Folders
-                </Button>
-              ) : currentView === "all-items" || currentView === "low-stock" || currentView === "folder" ? (
+              currentView === "all-items" || currentView === "low-stock" || currentView === "folder" ? (
                 <ToolbarListActions
                   searchQuery={searchQuery}
                   onSearchChange={setSearchQuery}
@@ -393,14 +412,56 @@ export function InventoryApp() {
                   sortField={sortField}
                   sortDirection={sortDirection}
                   onSortChange={handleSortChange}
-                  onAddItem={handleAddItem}
+                  extraFilters={
+                    <>
+                      <TagFilter items={items} value={itemFilters.tags} onChange={(tags) => setItemFilters((f) => ({ ...f, tags }))} />
+                      <PriceFilter
+                        min={itemFilters.minPrice}
+                        max={itemFilters.maxPrice}
+                        onChange={(minPrice, maxPrice) => setItemFilters((f) => ({ ...f, minPrice, maxPrice }))}
+                      />
+                    </>
+                  }
+                  filterSummary={
+                    isFiltered ? { resultCount: visibleItems.length, onClearAll: clearFilters } : undefined
+                  }
+                  folderFilter={
+                    currentView === "low-stock"
+                      ? undefined
+                      : {
+                          folders,
+                          currentFolderId: currentView === "folder" ? currentFolderId : null,
+                          onChange: (folderId) => {
+                            if (folderId) {
+                              setCurrentFolderId(folderId)
+                              handleViewChange("folder")
+                            } else {
+                              handleViewChange("all-items")
+                            }
+                          },
+                        }
+                  }
                 />
               ) : undefined
             }
           />
+          )}
 
+          {loadError ? (
+            <div role="alert" className="mt-6 flex flex-col items-center gap-2 rounded-card border border-border px-6 py-16 text-center">
+              <span className="flex size-10 items-center justify-center rounded-full bg-subtle">
+                <CloudOff className="size-4 text-destructive" />
+              </span>
+              <h2 className="mt-1 text-card-title font-medium text-foreground">Couldn’t load your inventory</h2>
+              <p className="max-w-sm text-label text-muted-foreground">Check your connection and try again.</p>
+              <Button variant="outline" size="sm" className="mt-2 rounded-full" onClick={loadData}>
+                <RotateCcw className="size-4" />
+                Retry
+              </Button>
+            </div>
+          ) : (
+          <>
           {currentView === "dashboard" && (
-            <ContentWindow className="overflow-y-auto">
               <Dashboard
                 stats={dashboardStats}
                 lowStockItems={dashboardLowStockItems}
@@ -408,13 +469,19 @@ export function InventoryApp() {
                 items={dashboardItems}
                 folders={dashboardFolders}
                 userDisplayName={userDisplayName}
-                onViewLowStock={() => setCurrentView("low-stock")}
-                onViewAllItems={() => setCurrentView("all-items")}
-                onSelectItem={handleSelectItem}
+                onViewLowStock={() => handleViewChange("low-stock")}
+                onViewAllItems={() => handleViewChange("all-items")}
+                onSelectItem={openItem}
                 selectedFolderIds={dashboardFolderIds}
                 allFolders={folders}
+                onAddItem={handleAddItem}
+                onAddFolder={handleAddFolder}
+                onSelectFolder={(folderId) => {
+                  setCurrentFolderId(folderId)
+                  handleViewChange("folder")
+                }}
+                onChooseFolders={() => setFolderDrawerOpen(true)}
               />
-            </ContentWindow>
           )}
           {currentView === "settings" && (
             <ContentWindow>
@@ -422,19 +489,35 @@ export function InventoryApp() {
             </ContentWindow>
           )}
           {(currentView === "all-items" || currentView === "low-stock" || currentView === "folder") && (
-            <div className={cn("flex min-w-0 flex-1 gap-0", selectedItem && "flex-col lg:flex-row")}>
-              <ContentWindow noPadding className={cn("min-h-0 flex-1", selectedItem && "hidden lg:block")}>
+            <div className={cn("flex min-w-0 flex-1 gap-5", selectedItem && "flex-col lg:flex-row lg:items-start")}>
+              <div className={cn("min-w-0 flex-1", selectedItem && "hidden lg:block")}>
                 <ItemGrid
-                  items={displayedItems}
+                  items={visibleItems}
                   folders={folders}
                   viewMode={viewMode}
                   onSelectItem={handleSelectItem}
                   onEditItem={handleEditItem}
                   onDeleteItem={handleDeleteItem}
+                  selectedItemId={selectedItem?.id ?? null}
+                  emptyState={
+                    isFiltered
+                      ? {
+                          title: "No items match",
+                          hint: searchQuery
+                            ? `Nothing matches “${searchQuery}” with the current filters.`
+                            : "No items match these filters.",
+                          action: { label: "Clear filters", onClick: clearFilters },
+                        }
+                      : currentView === "low-stock"
+                        ? { title: "All stocked up", hint: "No items are at or below their minimum quantity." }
+                        : currentView === "folder"
+                          ? { title: "This folder is empty", hint: "Add an item and choose this folder.", action: { label: "Add item", onClick: handleAddItem } }
+                          : { title: "No items yet", hint: "Add your first item to start tracking stock.", action: { label: "Add item", onClick: handleAddItem } }
+                  }
                 />
-              </ContentWindow>
+              </div>
               {selectedItem && (
-                <div className="w-full min-w-0 flex-shrink-0 lg:w-96 lg:min-w-[24rem]">
+                <div className="w-full min-w-0 shrink-0 lg:sticky lg:top-topbar lg:w-96 2xl:w-xl">
                   <ItemDetailPanel
                     item={selectedItem}
                     folder={folders.find((f) => f.id === selectedItem.folderId)}
@@ -445,6 +528,8 @@ export function InventoryApp() {
                 </div>
               )}
             </div>
+          )}
+          </>
           )}
         </div>
       </main>

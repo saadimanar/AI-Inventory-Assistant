@@ -1,11 +1,10 @@
 "use client"
 
-import { X, Edit2, Trash2, Package, AlertTriangle, Calendar, Tag } from "lucide-react"
+import { AlertTriangle, CircleSlash, Package, Pencil, Trash2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
-import { Separator } from "@/components/ui/separator"
 import type { InventoryItem, Folder } from "@/lib/inventory-types"
-import { cn } from "@/lib/utils"
+import { formatCurrency, formatLongDate } from "./format"
+import { stockLevel } from "./stock-status"
 
 interface ItemDetailPanelProps {
   item: InventoryItem
@@ -15,138 +14,129 @@ interface ItemDetailPanelProps {
   onDelete: () => void
 }
 
+const units = (n: number) => `${n} ${n === 1 ? "unit" : "units"}`
+
+/**
+ * Item detail: one column in the side panel, two columns when the panel is
+ * at least 32rem wide (container query), e.g. full width on tablets.
+ */
 export function ItemDetailPanel({ item, folder, onClose, onEdit, onDelete }: ItemDetailPanelProps) {
-  const isLowStock = item.quantity <= item.minQuantity
+  const level = stockLevel(item)
+
+  const details: { label: string; value: React.ReactNode }[] = [
+    { label: "SKU", value: item.sku || <span className="text-muted-foreground">Not set</span> },
+    { label: "Quantity", value: units(item.quantity) },
+    { label: "Minimum", value: units(item.minQuantity) },
+    { label: "Total value", value: formatCurrency(item.quantity * item.price) },
+    {
+      label: "Folder",
+      value: folder ? (
+        <span className="inline-flex min-w-0 items-center gap-2">
+          <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: folder.color }} aria-hidden />
+          <span className="truncate">{folder.name}</span>
+        </span>
+      ) : (
+        <span className="text-muted-foreground">No folder</span>
+      ),
+    },
+    { label: "Added", value: formatLongDate(item.createdAt) },
+    { label: "Updated", value: formatLongDate(item.updatedAt) },
+  ]
 
   return (
-    <div className="flex h-full min-w-0 flex-col overflow-x-hidden rounded-xl border border-border bg-card shadow-[var(--mac-shadow-sm)]">
-      {/* Header */}
-      <div className="flex min-w-0 shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-3">
-        <h2 className="truncate text-base font-semibold text-foreground">Item Details</h2>
-        <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0 rounded-lg min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 mac-transition" onClick={onClose} aria-label="Close">
-          <X className="h-4 w-4" />
+    <section
+      aria-labelledby="item-detail-title"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose()
+      }}
+      className="@container flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-card lg:max-h-[calc(100dvh-var(--topbar-height)-2rem)]"
+    >
+      {/* Header: actions stay visible without scrolling */}
+      <div className="flex h-14 shrink-0 items-center gap-1 border-b border-border px-5">
+        <p className="me-auto text-section text-muted-foreground">Item details</p>
+        <Button size="sm" onClick={onEdit} className="rounded-control">
+          <Pencil className="size-4" />
+          Edit
+        </Button>
+        <Button variant="ghost" size="icon" className="rounded-full" onClick={onDelete} aria-label={`Delete ${item.name}`}>
+          <Trash2 className="size-4" />
+        </Button>
+        <Button variant="ghost" size="icon" className="-me-2 rounded-full" onClick={onClose} aria-label="Close details">
+          <X className="size-4" />
         </Button>
       </div>
 
-      {/* Content */}
-      <div className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-4">
-        {/* Image */}
-        <div className="aspect-[4/3] overflow-hidden rounded-lg bg-muted">
-          {item.imageUrl ? (
-            <img src={item.imageUrl || "/placeholder.svg"} alt={item.name} className="h-full w-full object-cover" crossOrigin="anonymous" />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center">
-              <Package className="h-16 w-16 text-muted-foreground" />
-            </div>
-          )}
-        </div>
-
-        {/* Title & Price */}
-        <div className="mt-4 min-w-0">
-          <h3 className="break-words text-lg font-bold text-foreground">{item.name}</h3>
-          <p className="mt-1 text-xl font-bold text-primary">${item.price.toFixed(2)}</p>
-        </div>
-
-        {/* Low Stock Warning */}
-        {isLowStock && (
-          <div className="mt-4 flex items-center gap-2 rounded-lg bg-destructive/10 px-3 py-2.5 text-destructive">
-            <AlertTriangle className="h-4 w-4 shrink-0" />
-            <span className="text-sm font-medium">Low stock — only {item.quantity} left</span>
+      {/* Body */}
+      <div className="min-h-0 flex-1 overflow-y-auto p-5">
+        <div className="grid gap-5 @lg:grid-cols-2">
+          <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-card border border-border bg-subtle">
+            {item.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element -- data URLs / user uploads
+              <img src={item.imageUrl} alt={item.name} className="size-full object-cover" crossOrigin="anonymous" />
+            ) : (
+              <Package className="size-8 text-muted-foreground" aria-hidden />
+            )}
           </div>
-        )}
 
-        <Separator className="my-4" />
-
-        {/* Details section */}
-        <div className="space-y-3">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Details</h4>
-          <div className="flex min-w-0 items-center justify-between gap-2">
-            <span className="shrink-0 text-sm text-muted-foreground">SKU</span>
-            <span className="min-w-0 truncate text-end font-medium text-foreground">{item.sku}</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">Quantity</span>
-            <span className={cn("font-medium", isLowStock ? "text-destructive" : "text-foreground")}>
-              {item.quantity} units
-            </span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">Min. Quantity</span>
-            <span className="font-medium text-foreground">{item.minQuantity} units</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">Total Value</span>
-            <span className="font-medium text-foreground">${(item.quantity * item.price).toFixed(2)}</span>
-          </div>
-          {folder && (
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-muted-foreground">Folder</span>
-              <div className="flex items-center gap-2">
-                <div className="h-2 w-2 rounded" style={{ backgroundColor: folder.color }} />
-                <span className="font-medium text-foreground">{folder.name}</span>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Description */}
-        {item.description && (
-          <>
-            <Separator className="my-4" />
-            <div className="min-w-0">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Description</h4>
-              <p className="mt-2 break-words text-sm text-foreground leading-relaxed">{item.description}</p>
-            </div>
-          </>
-        )}
-
-        {/* Tags */}
-        {item.tags.length > 0 && (
-          <>
-            <Separator className="my-4" />
+          <div className="min-w-0 space-y-4">
             <div>
-              <h4 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                <Tag className="h-4 w-4" />
-                Tags
-              </h4>
-              <div className="flex flex-wrap gap-2">
-                {item.tags.map((tag) => (
-                  <Badge key={tag} variant="secondary">
-                    {tag}
-                  </Badge>
-                ))}
-              </div>
+              <h2 id="item-detail-title" className="break-words text-title font-normal text-foreground">
+                {item.name}
+              </h2>
+              <p className="mt-1 text-value-sm font-medium text-foreground">{formatCurrency(item.price)}</p>
             </div>
-          </>
-        )}
 
-        {/* Timestamps */}
-        <Separator className="my-4" />
-        <div className="space-y-2">
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Calendar className="h-3 w-3" />
-            <span>Created: {item.createdAt.toLocaleDateString()}</span>
+            {level !== "ok" && (
+              <div className="flex items-start gap-3 rounded-card border border-border bg-subtle p-3" role="status">
+                {level === "out" ? (
+                  <CircleSlash className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+                ) : (
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+                )}
+                <p className="text-body text-foreground">
+                  {level === "out" ? "Out of stock" : `Low stock: ${units(item.quantity)} left`}
+                  <span className="text-muted-foreground"> · minimum {item.minQuantity}</span>
+                </p>
+              </div>
+            )}
+
+            <div>
+              <h3 className="mb-1 text-section text-muted-foreground">Details</h3>
+              <dl>
+                {details.map((d) => (
+                  <div key={d.label} className="flex min-h-10 items-center justify-between gap-4 border-b border-border last:border-b-0">
+                    <dt className="shrink-0 text-label text-muted-foreground">{d.label}</dt>
+                    <dd className="min-w-0 truncate text-end text-body tabular-nums text-foreground">{d.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
           </div>
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Calendar className="h-3 w-3" />
-            <span>Updated: {item.updatedAt.toLocaleDateString()}</span>
-          </div>
+
+          {(item.description || item.tags.length > 0) && (
+            <div className="space-y-5 @lg:col-span-2">
+              {item.description && (
+                <div>
+                  <h3 className="mb-1.5 text-section text-muted-foreground">Description</h3>
+                  <p className="whitespace-pre-wrap break-words text-body text-foreground">{item.description}</p>
+                </div>
+              )}
+              {item.tags.length > 0 && (
+                <div>
+                  <h3 className="mb-2 text-section text-muted-foreground">Tags</h3>
+                  <ul className="flex flex-wrap gap-1.5">
+                    {item.tags.map((tag) => (
+                      <li key={tag} className="rounded-full bg-subtle px-2.5 py-0.5 text-label text-muted-foreground">
+                        {tag}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
-
-      {/* Actions - primary (Edit) + secondary (Delete) */}
-      <div className="shrink-0 border-t border-border px-4 py-3">
-        <div className="flex flex-col gap-2 sm:flex-row sm:gap-3">
-          <Button onClick={onEdit} className="min-h-[44px] flex-1 rounded-lg mac-transition sm:flex-initial" size="default">
-            <Edit2 className="me-2 h-4 w-4" />
-            Edit
-          </Button>
-          <Button variant="outline" onClick={onDelete} className="min-h-[44px] rounded-lg text-destructive hover:bg-destructive hover:text-destructive-foreground mac-transition sm:flex-initial border-border">
-            <Trash2 className="me-2 h-4 w-4 sm:me-0" />
-            Delete
-          </Button>
-        </div>
-      </div>
-    </div>
+    </section>
   )
 }

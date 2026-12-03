@@ -4,21 +4,24 @@ import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { AppShell } from "@/components/inventory/app-shell"
 import { Sidebar } from "@/components/inventory/sidebar"
+import { TopBar } from "@/components/inventory/top-bar"
 import { AiSearchPage } from "@/components/inventory/ai-search-page"
 import { LoadingSkeleton } from "@/components/inventory/loading-skeleton"
 import {
   fetchSessionUserId,
+  getCurrentUserDisplayName,
   getFolders,
   getLowStockItems,
 } from "@/lib/inventory-store"
 import { useSidebarCollapsed } from "@/lib/use-sidebar-collapsed"
-import type { Folder } from "@/lib/inventory-types"
+import type { Folder, InventoryItem } from "@/lib/inventory-types"
 import { cn } from "@/lib/utils"
 export default function AiSearchRoute() {
   const router = useRouter()
   const { isSidebarCollapsed, toggleSidebar } = useSidebarCollapsed()
   const [folders, setFolders] = useState<Folder[]>([])
-  const [lowStockCount, setLowStockCount] = useState(0)
+  const [lowStockItems, setLowStockItems] = useState<InventoryItem[]>([])
+  const [displayName, setDisplayName] = useState("User")
   const [loading, setLoading] = useState(true)
   const [userId, setUserId] = useState<string | null>(null)
 
@@ -28,11 +31,12 @@ export default function AiSearchRoute() {
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([getFolders(), getLowStockItems()]).then(
-      ([foldersData, lowStockItems]) => {
+    Promise.all([getFolders(), getLowStockItems(), getCurrentUserDisplayName()]).then(
+      ([foldersData, lowStockData, name]) => {
         if (!cancelled) {
           setFolders(foldersData)
-          setLowStockCount(lowStockItems.length)
+          setLowStockItems(lowStockData)
+          setDisplayName(name)
         }
       }
     ).finally(() => {
@@ -44,11 +48,9 @@ export default function AiSearchRoute() {
   }, [])
 
   const handleViewChange = (view: string) => {
-    if (view === "ai-search") return
-    if (view === "folder") {
-      router.push("/?view=folder")
-      return
-    }
+    // "folder" navigation is done by handleFolderSelect (it knows the folder id);
+    // pushing "/?view=folder" here as well would override it.
+    if (view === "ai-search" || view === "folder") return
     router.push(`/?view=${view}`)
   }
 
@@ -65,26 +67,31 @@ export default function AiSearchRoute() {
   }
 
   return (
-    <AppShell>
+    <AppShell searchTarget="page">
       <Sidebar
         folders={folders}
         currentView="ai-search"
         currentFolderId={null}
-        lowStockCount={lowStockCount}
+        lowStockCount={lowStockItems.length}
         onViewChange={handleViewChange}
         onFolderSelect={handleFolderSelect}
         onAddFolder={() => router.push("/?view=dashboard")}
-        aiSearchHref="/ai-search"
         isSidebarCollapsed={isSidebarCollapsed}
         onToggleSidebar={toggleSidebar}
       />
       <main
         className={cn(
-          "flex min-w-0 flex-1 flex-col overflow-x-hidden pt-14 lg:pt-0 mac-transition",
-          "lg:ms-64",
-          isSidebarCollapsed && "lg:ms-16"
+          "flex min-h-screen min-w-0 flex-1 flex-col overflow-x-clip mac-transition",
+          isSidebarCollapsed ? "lg:ms-sidebar-collapsed" : "lg:ms-sidebar"
         )}
       >
+        <TopBar
+          folders={folders}
+          displayName={displayName}
+          lowStockItems={lowStockItems}
+          onOpenSettings={() => handleViewChange("settings")}
+          onViewLowStock={() => handleViewChange("low-stock")}
+        />
         <AiSearchPage folders={folders} userId={userId} />
       </main>
     </AppShell>
