@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import type { Folder, InventoryItem } from "@/lib/inventory-types"
-import { formatShortDate } from "./format"
+import { formatShortDate } from "../format"
 
 type ActivityFilter = "all" | "items" | "folders"
 const FILTER_LABELS: Record<ActivityFilter, string> = { all: "All activity", items: "Items", folders: "Folders" }

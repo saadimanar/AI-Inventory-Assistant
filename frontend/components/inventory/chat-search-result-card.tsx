@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import type { ChatSearchResultItem } from "@/lib/chat-search-types"
 import type { Folder } from "@/lib/inventory-types"
+import { formatCurrency } from "./format"
 
 export interface ChatSearchResultCardProps {
   item: ChatSearchResultItem
@@ -45,7 +46,7 @@ export function ChatSearchResultCard({
           <p className="text-xs text-muted-foreground">{item.sku}</p>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             <span className="text-xs font-medium text-foreground">
-              ${item.price.toFixed(2)}
+              {formatCurrency(item.price)}
             </span>
             <span className="text-xs text-muted-foreground">
               Qty: {item.quantity}

@@ -1,9 +1,9 @@
-// Display formatting for Home. USD, matching the "$" used across the rest of the app.
+// Shared display formatting. Currency: Israeli shekel (₪), used everywhere a price or value is shown.
 
-const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
+const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "ILS" })
 const compactCurrency = new Intl.NumberFormat("en-US", {
   style: "currency",
-  currency: "USD",
+  currency: "ILS",
   notation: "compact",
   maximumFractionDigits: 1,
 })
@@ -11,7 +11,7 @@ const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numer
 const longDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" })
 
 export const formatCurrency = (value: number) => currency.format(value)
-/** $1.2K style, for tight rows */
+/** ₪1.2K style, for tight rows */
 export const formatCompactCurrency = (value: number) =>
   Math.abs(value) < 1000 ? currency.format(value) : compactCurrency.format(value)
 export const formatShortDate = (date: Date | number) => shortDate.format(date)

@@ -19,9 +19,10 @@ import type { ChatSearchResultItem } from "@/lib/chat-search-types"
 import type { Folder } from "@/lib/inventory-types"
 import { cn } from "@/lib/utils"
 import { useShell } from "./app-shell"
+import { formatCurrency } from "./format"
 
 const EXAMPLE_QUERIES = [
-  "Items under $50",
+  "Items under ₪50",
   "What's running low?",
   "Show items tagged office",
   "Most expensive items",
@@ -164,7 +165,7 @@ export function CommandSearch({ folders, userId }: CommandSearchProps) {
                         </span>
                       </span>
                     </span>
-                    <span className="shrink-0 text-body tabular-nums text-foreground">${item.price.toFixed(2)}</span>
+                    <span className="shrink-0 text-body tabular-nums text-foreground">{formatCurrency(item.price)}</span>
                   </CommandItem>
                 )
               })}

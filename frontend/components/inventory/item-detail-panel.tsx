@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import type { InventoryItem, Folder } from "@/lib/inventory-types"
 import { cn } from "@/lib/utils"
+import { formatCurrency } from "./format"
 
 interface ItemDetailPanelProps {
   item: InventoryItem
@@ -44,7 +45,7 @@ export function ItemDetailPanel({ item, folder, onClose, onEdit, onDelete }: Ite
         {/* Title & Price */}
         <div className="mt-4 min-w-0">
           <h3 className="break-words text-lg font-bold text-foreground">{item.name}</h3>
-          <p className="mt-1 text-xl font-bold text-primary">${item.price.toFixed(2)}</p>
+          <p className="mt-1 text-xl font-bold text-primary">{formatCurrency(item.price)}</p>
         </div>
 
         {/* Low Stock Warning */}
@@ -76,7 +77,7 @@ export function ItemDetailPanel({ item, folder, onClose, onEdit, onDelete }: Ite
           </div>
           <div className="flex items-center justify-between">
             <span className="text-sm text-muted-foreground">Total Value</span>
-            <span className="font-medium text-foreground">${(item.quantity * item.price).toFixed(2)}</span>
+            <span className="font-medium text-foreground">{formatCurrency(item.quantity * item.price)}</span>
           </div>
           {folder && (
             <div className="flex items-center justify-between">

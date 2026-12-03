@@ -10,7 +10,7 @@ import { ValueCard } from "./home/value-card"
 import { FoldersCard } from "./home/folders-card"
 import { SummaryCards } from "./home/summary-cards"
 import { ActivityCard } from "./home/activity-card"
-import { firstName } from "./home/format"
+import { firstName } from "./format"
 
 interface DashboardProps {
   stats: InventoryStats

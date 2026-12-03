@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import type { InventoryItem, ViewMode, Folder } from "@/lib/inventory-types"
 import { cn } from "@/lib/utils"
+import { formatCurrency } from "./format"
 
 interface ItemGridProps {
   items: InventoryItem[]
@@ -193,7 +194,7 @@ export function ItemGrid({ items, folders, viewMode, onSelectItem, onEditItem, o
                       </div>
                     </td>
                     <td className="hidden px-4 py-2.5 md:table-cell">
-                      <span className="text-sm text-foreground">${item.price.toFixed(2)}</span>
+                      <span className="text-sm text-foreground">{formatCurrency(item.price)}</span>
                     </td>
                     <td className="hidden px-4 py-2.5 lg:table-cell">
                       {folder && (
@@ -315,7 +316,7 @@ export function ItemGrid({ items, folders, viewMode, onSelectItem, onEditItem, o
                   <h3 className="truncate font-semibold text-foreground">{item.name}</h3>
                   <p className="mt-0.5 text-sm text-muted-foreground">{item.sku}</p>
                 </div>
-                <p className="text-lg font-bold text-foreground">${item.price.toFixed(2)}</p>
+                <p className="text-lg font-bold text-foreground">{formatCurrency(item.price)}</p>
               </div>
               <div className="mt-3 flex items-center justify-between">
                 <div className="flex items-center gap-2">

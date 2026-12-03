@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import type { InventoryItem } from "@/lib/inventory-types"
 import { cn } from "@/lib/utils"
-import { DAY_MS, formatCurrency, formatLongDate, formatShortDate, itemValue, startOfDay } from "./format"
+import { DAY_MS, formatCurrency, formatLongDate, formatShortDate, itemValue, startOfDay } from "../format"
 
 type Range = "30d" | "90d" | "12m" | "all"
 const RANGES: Record<Range, string> = {

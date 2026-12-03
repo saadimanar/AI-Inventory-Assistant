@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import type { Folder, InventoryItem } from "@/lib/inventory-types"
 import { cn } from "@/lib/utils"
-import { formatCompactCurrency, itemValue } from "./format"
+import { formatCompactCurrency, itemValue } from "../format"
 
 const VISIBLE = 5
 

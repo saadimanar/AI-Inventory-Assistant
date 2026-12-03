@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import type { InventoryItem } from "@/lib/inventory-types"
 import { cn } from "@/lib/utils"
-import { DAY_MS, formatShortDate } from "./format"
+import { DAY_MS, formatShortDate } from "../format"
 
 interface Stat {
   label: string
