@@ -31,7 +31,7 @@ or ship it in the app. It sits outside the Docker build context (`frontend/`), s
 | Icons | `lucide-react` |
 | Charts | `recharts` 2.15 is installed |
 | Toasts | `sonner` `<Toaster>` in `app/layout.tsx` |
-| `cn()` | `@/lib/utils` (**not** `@/utils`, which is the Supabase client folder) |
+| `cn()` | `@/lib/utils` (**not** `@/utils`, which is the Supabase client folder). It uses `extendTailwindMerge` with the token classes; **when you add a token class in `@theme` (text size, radius, shadow, container, spacing, color), register it there too**, or `cn()` keeps both conflicting classes. `lib/utils.ts` is the one styling file in `lib/` that UI work may change |
 
 ### Folders
 
