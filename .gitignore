@@ -58,3 +58,6 @@ backend/.mypy_cache/
 # Legacy build artifacts (pre-monorepo)
 /.next/
 /node_modules/
+
+# UI redesign skill: third-party layout reference, local only (never commit)
+.claude/skills/inventory-dashboard-ui/reference.png
