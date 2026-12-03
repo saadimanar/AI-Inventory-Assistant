@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils"
 import { useShell } from "./app-shell"
 import { formatCurrency } from "./format"
 
-const EXAMPLE_QUERIES = [
+export const EXAMPLE_QUERIES = [
   "Items under ₪50",
   "What's running low?",
   "Show items tagged office",

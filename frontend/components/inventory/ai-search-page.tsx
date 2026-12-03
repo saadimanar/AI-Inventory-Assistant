@@ -2,14 +2,16 @@
 
 import { useRef, useEffect, useCallback } from "react"
 import { useRouter } from "next/navigation"
-import { Send, Loader2, Search } from "lucide-react"
+import { ArrowUp, Loader2, RotateCcw, Search, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import type { ChatSearchResultItem } from "@/lib/chat-search-types"
 import type { Folder } from "@/lib/inventory-types"
 import { cn } from "@/lib/utils"
 import { useChatSearch } from "@/lib/use-chat-search"
 import { ChatSearchResultCard } from "./chat-search-result-card"
 import { PAGE_SEARCH_INPUT_ID } from "./app-shell"
+import { EXAMPLE_QUERIES } from "./command-search"
 
 interface AiSearchPageProps {
   folders: Folder[]
@@ -17,6 +19,9 @@ interface AiSearchPageProps {
   userId: string | null
   onSelectItem?: (item: ChatSearchResultItem) => void
 }
+
+/** The hook reports failures as plain assistant text ending in "try again". */
+const isErrorReply = (content: string) => /try again/i.test(content)
 
 export function AiSearchPage({
   folders,
@@ -40,6 +45,23 @@ export function AiSearchPage({
       scrollRef.current.scrollIntoView({ behavior: "smooth", block: "end" })
     }
   }, [messages.length])
+
+  // Example chips / Retry: put the text in the input, then send once the hook sees it.
+  const pendingQuery = useRef<string | null>(null)
+  useEffect(() => {
+    if (pendingQuery.current !== null && input === pendingQuery.current) {
+      pendingQuery.current = null
+      sendMessage()
+    }
+  }, [input, sendMessage])
+
+  const ask = useCallback(
+    (query: string) => {
+      pendingQuery.current = query
+      setInput(query)
+    },
+    [setInput]
+  )
 
   const handleSelectItem = useCallback(
     (item: ChatSearchResultItem) => {
@@ -82,157 +104,181 @@ export function AiSearchPage({
   }, [input, adjustTextareaHeight])
 
   const composer = (
-    <form
-      onSubmit={handleSubmit}
-      className="flex w-full flex-col gap-2"
-    >
-      <div className="relative flex w-full min-w-0 gap-2 rounded-xl border border-border bg-card px-3 py-2 shadow-sm focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background">
-        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 shrink-0 text-muted-foreground pointer-events-none" aria-hidden />
+    <form onSubmit={handleSubmit} className="flex w-full flex-col gap-2">
+      <div className="flex w-full min-w-0 items-end gap-2 rounded-card border border-border bg-background py-2 pe-2 ps-3 focus-within:border-primary">
+        <Search className="mb-2.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
         <textarea
           ref={textareaRef}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           onInput={adjustTextareaHeight}
-          placeholder="Ask about your inventory..."
+          placeholder="Ask about your inventory…"
           rows={1}
-          className={cn(
-            "min-h-12 max-h-[200px] w-full resize-none bg-transparent pl-9 pr-2 py-3 text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
-            "rounded-lg"
-          )}
+          className="max-h-[200px] min-h-9 w-full resize-none bg-transparent py-2 text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 md:text-body"
           disabled={loading}
           id={PAGE_SEARCH_INPUT_ID}
           aria-label="Message"
         />
-        <Button
-          type="submit"
-          size="icon"
-          className="h-9 w-9 shrink-0 self-end rounded-lg md:h-10 md:w-10"
-          disabled={!input.trim() || loading}
-          aria-label="Send"
-        >
-          <Send className="h-4 w-4" />
+        <Button type="submit" size="icon" className="size-9 shrink-0 rounded-full" disabled={!input.trim() || loading} aria-label="Send">
+          {loading ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}
         </Button>
       </div>
-      <p className="text-center text-xs text-muted-foreground">
-        Enter to send, Shift+Enter for new line
+      <p className="hidden text-center text-section text-muted-foreground sm:block">
+        Enter to send · Shift+Enter for a new line
       </p>
     </form>
   )
 
-  return (
-    <div className="flex min-h-0 flex-1 flex-col bg-background">
-      {/* Header */}
-      <header
-        className={cn(
-          "flex min-w-0 shrink-0 items-center justify-between gap-3 border-b border-border bg-[var(--mac-toolbar-bg)] px-4 py-3 md:px-6",
-          "backdrop-blur-[var(--mac-blur-sm)]"
-        )}
-      >
-        <div className="min-w-0">
-          <h1 className="truncate text-lg font-semibold text-foreground">
-            Advanced Search
-          </h1>
-          <p className="truncate text-xs text-muted-foreground">
-            Search your inventory in plain language
-          </p>
-        </div>
-        <Button
+  const examples = (
+    <div className="flex flex-wrap justify-center gap-2">
+      {EXAMPLE_QUERIES.map((q) => (
+        <button
+          key={q}
           type="button"
-          variant="outline"
-          size="sm"
-          className="shrink-0 rounded-lg"
-          onClick={clearMessages}
+          onClick={() => ask(q)}
+          disabled={loading}
+          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-label text-foreground hover:bg-hover disabled:opacity-50"
         >
-          New chat
-        </Button>
+          <Sparkles className="size-3.5 text-primary" aria-hidden />
+          {q}
+        </button>
+      ))}
+    </div>
+  )
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col px-4 lg:px-8">
+      {/* Page header */}
+      <header className="flex items-start justify-between gap-4 pb-5 pt-4 lg:pt-6">
+        <div className="min-w-0">
+          <h1 className="truncate text-title font-normal text-foreground">Ask AI</h1>
+          <p className="mt-1 truncate text-label text-muted-foreground">Search your inventory in plain language</p>
+        </div>
+        {messages.length > 0 && (
+          <Button type="button" variant="outline" className="shrink-0 rounded-full" onClick={clearMessages}>
+            New chat
+          </Button>
+        )}
       </header>
 
       {messages.length === 0 ? (
-        /* Empty state: centered prompt + input */
-        <div className="flex flex-1 flex-col items-center justify-center px-4 py-6">
-          <div className="flex w-full max-w-2xl flex-col items-center gap-6">
-            <h2 className="text-center text-xl font-medium text-foreground sm:text-2xl">
-              What are you looking for?
-            </h2>
-            <div className="w-full">
-              {composer}
+        /* Empty state: prompt, composer, examples */
+        <div className="flex flex-1 flex-col items-center justify-center pb-16">
+          <div className="flex w-full max-w-2xl flex-col items-center gap-5 text-center">
+            <span className="flex size-12 items-center justify-center rounded-full bg-accent-soft">
+              <Sparkles className="size-5 text-primary" />
+            </span>
+            <div className="space-y-1">
+              <h2 className="text-title font-normal text-foreground">What are you looking for?</h2>
+              <p className="text-label text-muted-foreground">Ask by name, price, quantity, tag or folder.</p>
             </div>
+            <div className="w-full">{composer}</div>
+            {examples}
           </div>
         </div>
       ) : (
         <>
-          {/* Chat state: scrollable messages */}
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <div
-              ref={scrollRef}
-              className="mx-auto w-full max-w-2xl px-4 py-6 md:px-6 md:py-8"
-            >
-              <div className="space-y-8">
-                {messages.map((m, i) => (
-                  <div
-                    key={i}
-                    className={cn(
-                      "flex w-full",
-                      m.role === "user" ? "justify-end" : "justify-start"
-                    )}
-                  >
-                    <div
-                      className={cn(
-                        "w-full max-w-[85%] rounded-xl px-4 py-3 md:max-w-[720px]",
-                        m.role === "user"
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-muted/80 text-foreground"
-                      )}
-                    >
-                      <p className="whitespace-pre-wrap text-sm leading-relaxed">
-                        {m.content}
-                      </p>
-                      {m.role === "assistant" && m.results && m.results.length > 0 && (
-                        <div className="mt-4 space-y-2">
-                          {m.results.map((item) => (
-                            <ChatSearchResultCard
-                              key={item.id}
-                              item={item}
-                              folders={folders}
-                              onSelect={() => handleSelectItem(item)}
-                            />
-                          ))}
-                        </div>
-                      )}
+          {/* Conversation */}
+          <div ref={scrollRef} className="mx-auto w-full max-w-3xl flex-1 space-y-6 pb-8">
+            {messages.map((m, i) =>
+              m.role === "user" ? (
+                <div key={i} className="flex justify-end">
+                  <p className="max-w-[85%] whitespace-pre-wrap rounded-card bg-hover px-4 py-2.5 text-body text-foreground">
+                    {m.content}
+                  </p>
+                </div>
+              ) : (
+                <AssistantReply
+                  key={i}
+                  content={m.content}
+                  results={"results" in m ? m.results : undefined}
+                  folders={folders}
+                  onSelectItem={handleSelectItem}
+                  // Retry the question that produced this error (only on the latest reply)
+                  onRetry={
+                    i === messages.length - 1 && isErrorReply(m.content) && !loading
+                      ? () => {
+                          const question = [...messages.slice(0, i)].reverse().find((x) => x.role === "user")
+                          if (question) ask(question.content)
+                        }
+                      : undefined
+                  }
+                />
+              )
+            )}
+            {loading && (
+              <div className="space-y-3" aria-busy="true" aria-label="Searching">
+                <Skeleton className="h-12 w-full rounded-card" />
+                <div className="space-y-px overflow-hidden rounded-card border border-border">
+                  {[0, 1, 2].map((k) => (
+                    <div key={k} className="flex items-center gap-3 px-4 py-2">
+                      <Skeleton className="size-10 rounded-nav" />
+                      <div className="flex-1 space-y-1.5">
+                        <Skeleton className="h-3.5 w-1/3" />
+                        <Skeleton className="h-3 w-1/5" />
+                      </div>
+                      <Skeleton className="h-3.5 w-14" />
                     </div>
-                  </div>
-                ))}
-                {loading && (
-                  <div className="flex justify-start">
-                    <div
-                      className={cn(
-                        "flex max-w-[85%] items-center gap-2 rounded-xl bg-muted/80 px-4 py-3 md:max-w-[720px]"
-                      )}
-                    >
-                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
-                      <span className="text-sm text-muted-foreground">
-                        Searching...
-                      </span>
-                    </div>
-                  </div>
-                )}
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
-          {/* Bottom input */}
-          <div
-            className={cn(
-              "shrink-0 border-t border-border bg-background px-4 py-3 md:px-6",
-              "backdrop-blur-[var(--mac-blur-sm)]"
-            )}
-          >
-            <div className="mx-auto w-full max-w-2xl">
-              {composer}
-            </div>
+          {/* Composer pinned to the bottom of the viewport */}
+          <div className="sticky bottom-0 -mx-4 border-t border-border bg-background px-4 py-3 lg:-mx-8 lg:px-8">
+            <div className="mx-auto w-full max-w-3xl">{composer}</div>
           </div>
         </>
+      )}
+    </div>
+  )
+}
+
+function AssistantReply({
+  content,
+  results,
+  folders,
+  onSelectItem,
+  onRetry,
+}: {
+  content: string
+  results?: ChatSearchResultItem[]
+  folders: Folder[]
+  onSelectItem: (item: ChatSearchResultItem) => void
+  onRetry?: () => void
+}) {
+  const error = isErrorReply(content) && !results?.length
+  return (
+    <div className="space-y-3">
+      <div
+        className={cn(
+          "flex items-start gap-3 rounded-card p-3 text-body text-foreground",
+          error ? "border border-border" : "bg-subtle"
+        )}
+        role={error ? "alert" : undefined}
+      >
+        <Sparkles className={cn("mt-0.5 size-4 shrink-0", error ? "text-destructive" : "text-primary")} aria-hidden />
+        <p className="min-w-0 flex-1 whitespace-pre-wrap">{content}</p>
+        {onRetry && (
+          <Button variant="outline" size="sm" className="shrink-0" onClick={onRetry}>
+            <RotateCcw className="size-4" />
+            Retry
+          </Button>
+        )}
+      </div>
+      {results && results.length > 0 && (
+        <section aria-label={`${results.length} matching items`}>
+          <p className="mb-2 text-section text-muted-foreground">Items · {results.length}</p>
+          <ul className="divide-y divide-border overflow-hidden rounded-card border border-border">
+            {results.map((item) => (
+              <li key={item.id}>
+                <ChatSearchResultCard item={item} folders={folders} onSelect={() => onSelectItem(item)} />
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   )

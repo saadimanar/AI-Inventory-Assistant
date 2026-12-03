@@ -80,7 +80,7 @@ export function AppShell({ children, className, searchTarget = "dialog" }: AppSh
   return (
     <ShellContext.Provider value={value}>
       <TooltipProvider>
-        <div className={cn("flex min-h-screen min-w-0 overflow-x-hidden bg-background", className)}>
+        <div className={cn("flex min-h-screen min-w-0 overflow-x-clip bg-background", className)}>
           {children}
         </div>
       </TooltipProvider>

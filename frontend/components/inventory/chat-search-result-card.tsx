@@ -1,11 +1,10 @@
 "use client"
 
 import { Package } from "lucide-react"
-import { Card, CardContent } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
 import type { ChatSearchResultItem } from "@/lib/chat-search-types"
 import type { Folder } from "@/lib/inventory-types"
 import { formatCurrency } from "./format"
+import { StockStatus } from "./stock-status"
 
 export interface ChatSearchResultCardProps {
   item: ChatSearchResultItem
@@ -13,70 +12,38 @@ export interface ChatSearchResultCardProps {
   onSelect: () => void
 }
 
-export function ChatSearchResultCard({
-  item,
-  folders,
-  onSelect,
-}: ChatSearchResultCardProps) {
+/** One search result as a compact row (used inside a bordered list). */
+export function ChatSearchResultCard({ item, folders, onSelect }: ChatSearchResultCardProps) {
   const folder = folders.find((f) => f.id === item.folderId)
-  const isLowStock = item.quantity <= item.minQuantity
 
   return (
-    <Card
-      className="cursor-pointer border-border transition-colors hover:bg-muted/50"
+    <button
+      type="button"
       onClick={onSelect}
+      className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-start hover:bg-subtle"
     >
-      <div className="flex gap-3 p-3">
-        <div className="h-14 w-14 flex-shrink-0 overflow-hidden rounded-lg bg-muted">
-          {item.imageUrl ? (
-            <img
-              src={item.imageUrl}
-              alt={item.name}
-              className="h-full w-full object-cover"
-              crossOrigin="anonymous"
-            />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center">
-              <Package className="h-6 w-6 text-muted-foreground" />
-            </div>
-          )}
-        </div>
-        <CardContent className="min-w-0 flex-1 p-0">
-          <p className="truncate font-medium text-foreground">{item.name}</p>
-          <p className="text-xs text-muted-foreground">{item.sku}</p>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-medium text-foreground">
-              {formatCurrency(item.price)}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              Qty: {item.quantity}
-            </span>
-            {isLowStock && (
-              <Badge variant="destructive" className="text-xs">
-                Low stock
-              </Badge>
-            )}
-            {folder && (
-              <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                <span
-                  className="h-1.5 w-1.5 rounded"
-                  style={{ backgroundColor: folder.color }}
-                />
-                {folder.name}
-              </span>
-            )}
-          </div>
-          {item.tags.length > 0 && (
-            <div className="mt-1 flex flex-wrap gap-1">
-              {item.tags.slice(0, 3).map((tag) => (
-                <Badge key={tag} variant="secondary" className="text-xs">
-                  {tag}
-                </Badge>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </div>
-    </Card>
+      <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-nav border border-border bg-subtle">
+        {item.imageUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- data URLs / user uploads
+          <img src={item.imageUrl} alt="" className="size-full object-cover" crossOrigin="anonymous" />
+        ) : (
+          <Package className="size-4 text-muted-foreground" aria-hidden />
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-body text-foreground">{item.name}</span>
+        <span className="flex min-w-0 items-center gap-1.5 text-label text-muted-foreground">
+          {folder && <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: folder.color }} aria-hidden />}
+          <span className="truncate">{[folder?.name, item.sku].filter(Boolean).join(" · ") || "No folder"}</span>
+        </span>
+      </span>
+      <span className="hidden shrink-0 items-center gap-2 sm:flex">
+        <StockStatus item={item} />
+        <span className="text-label tabular-nums text-muted-foreground">
+          Qty <span className="text-foreground">{item.quantity}</span>
+        </span>
+      </span>
+      <span className="w-20 shrink-0 text-end text-body tabular-nums text-foreground">{formatCurrency(item.price)}</span>
+    </button>
   )
 }

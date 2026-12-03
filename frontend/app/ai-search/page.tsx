@@ -81,7 +81,7 @@ export default function AiSearchRoute() {
       />
       <main
         className={cn(
-          "flex min-h-screen min-w-0 flex-1 flex-col overflow-x-hidden mac-transition",
+          "flex min-h-screen min-w-0 flex-1 flex-col overflow-x-clip mac-transition",
           isSidebarCollapsed ? "lg:ms-sidebar-collapsed" : "lg:ms-sidebar"
         )}
       >

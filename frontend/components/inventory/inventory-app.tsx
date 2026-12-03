@@ -382,7 +382,7 @@ export function InventoryApp() {
       {/* Main Content - margin when sidebar visible (RTL: ms) */}
       <main
         className={cn(
-          "flex min-w-0 flex-1 flex-col overflow-x-hidden mac-transition",
+          "flex min-w-0 flex-1 flex-col overflow-x-clip mac-transition",
           isSidebarCollapsed ? "lg:ms-sidebar-collapsed" : "lg:ms-sidebar"
         )}
       >
