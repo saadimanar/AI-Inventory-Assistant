@@ -60,6 +60,10 @@ export interface ToolbarListActionsProps {
     currentFolderId: string | null
     onChange: (folderId: string | null) => void
   }
+  /** More filter controls (tags, price), shown after the folder filter */
+  extraFilters?: React.ReactNode
+  /** When any filter is active: result count + clear-all */
+  filterSummary?: { resultCount: number; onClearAll: () => void }
 }
 
 const control = "h-9 rounded-control border-border font-normal"
@@ -74,6 +78,8 @@ export function ToolbarListActions({
   sortDirection,
   onSortChange,
   folderFilter,
+  extraFilters,
+  filterSummary,
 }: ToolbarListActionsProps) {
   const currentFolder = folderFilter?.folders.find((f) => f.id === folderFilter.currentFolderId)
 
@@ -130,6 +136,20 @@ export function ToolbarListActions({
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
+      )}
+
+      {extraFilters}
+
+      {filterSummary && (
+        <p className="flex items-center gap-1 text-label text-muted-foreground">
+          <span className="tabular-nums">
+            {filterSummary.resultCount} {filterSummary.resultCount === 1 ? "result" : "results"}
+          </span>
+          <span aria-hidden>·</span>
+          <button type="button" onClick={filterSummary.onClearAll} className="rounded-nav text-primary hover:underline">
+            Clear filters
+          </button>
+        </p>
       )}
 
       <div className="ms-auto flex items-center gap-2">

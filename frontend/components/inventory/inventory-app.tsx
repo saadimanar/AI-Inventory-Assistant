@@ -6,6 +6,9 @@ import { toast } from "sonner"
 import { AppShell } from "./app-shell"
 import { Sidebar } from "./sidebar"
 import { TopBar } from "./top-bar"
+import { EMPTY_FILTERS, PriceFilter, TagFilter, activeFilterCount, applyItemFilters, type ItemFilters } from "./item-filters"
+import { Button } from "@/components/ui/button"
+import { CloudOff, RotateCcw } from "lucide-react"
 import { Dashboard } from "./dashboard"
 import { Toolbar, ToolbarListActions } from "./toolbar"
 import { ContentWindow } from "./content-window"
@@ -64,11 +67,14 @@ export function InventoryApp() {
   const [lowStockItems, setLowStockItems] = useState<InventoryItem[]>([])
   const [userDisplayName, setUserDisplayName] = useState("User")
   const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const [itemFilters, setItemFilters] = useState<ItemFilters>(EMPTY_FILTERS)
 
   // Load data
   const loadData = useCallback(async () => {
     try {
       setIsLoading(true)
+      setLoadError(false)
       const [itemsData, foldersData, lowStockData, displayName] = await Promise.all([
         getItems(),
         getFolders(),
@@ -81,6 +87,7 @@ export function InventoryApp() {
       setUserDisplayName(displayName)
     } catch (error) {
       console.error("Error loading data:", error)
+      setLoadError(true)
     } finally {
       setIsLoading(false)
     }
@@ -161,6 +168,14 @@ export function InventoryApp() {
 
     return result
   }, [currentView, currentFolderId, searchQuery, sortField, sortDirection, items, lowStockItems])
+
+  // View-only tag/price filters, applied after search + sort
+  const visibleItems = useMemo(() => applyItemFilters(displayedItems, itemFilters), [displayedItems, itemFilters])
+  const isFiltered = searchQuery !== "" || activeFilterCount(itemFilters) > 0
+  const clearFilters = () => {
+    setSearchQuery("")
+    setItemFilters(EMPTY_FILTERS)
+  }
 
   // Get recently updated items for dashboard
   const recentItems = useMemo(() => {
@@ -354,7 +369,7 @@ export function InventoryApp() {
         currentView={currentView}
         currentFolderId={currentFolderId}
         lowStockCount={lowStockItems.length}
-        itemCount={items.length}
+        itemCount={loadError ? undefined : items.length}
         onViewChange={handleViewChange}
         onFolderSelect={setCurrentFolderId}
         onAddFolder={handleAddFolder}
@@ -383,7 +398,7 @@ export function InventoryApp() {
         />
         <div className="flex min-w-0 flex-1 flex-col gap-0 px-4 pb-6 pt-2 lg:px-8 lg:pb-8">
           {/* Page header (Home has its own welcome row) */}
-          {currentView !== "dashboard" && (
+          {currentView !== "dashboard" && !loadError && (
           <Toolbar
             title={title}
             subtitle={subtitle}
@@ -397,6 +412,19 @@ export function InventoryApp() {
                   sortField={sortField}
                   sortDirection={sortDirection}
                   onSortChange={handleSortChange}
+                  extraFilters={
+                    <>
+                      <TagFilter items={items} value={itemFilters.tags} onChange={(tags) => setItemFilters((f) => ({ ...f, tags }))} />
+                      <PriceFilter
+                        min={itemFilters.minPrice}
+                        max={itemFilters.maxPrice}
+                        onChange={(minPrice, maxPrice) => setItemFilters((f) => ({ ...f, minPrice, maxPrice }))}
+                      />
+                    </>
+                  }
+                  filterSummary={
+                    isFiltered ? { resultCount: visibleItems.length, onClearAll: clearFilters } : undefined
+                  }
                   folderFilter={
                     currentView === "low-stock"
                       ? undefined
@@ -419,6 +447,20 @@ export function InventoryApp() {
           />
           )}
 
+          {loadError ? (
+            <div role="alert" className="mt-6 flex flex-col items-center gap-2 rounded-card border border-border px-6 py-16 text-center">
+              <span className="flex size-10 items-center justify-center rounded-full bg-subtle">
+                <CloudOff className="size-4 text-destructive" />
+              </span>
+              <h2 className="mt-1 text-card-title font-medium text-foreground">Couldn’t load your inventory</h2>
+              <p className="max-w-sm text-label text-muted-foreground">Check your connection and try again.</p>
+              <Button variant="outline" size="sm" className="mt-2 rounded-full" onClick={loadData}>
+                <RotateCcw className="size-4" />
+                Retry
+              </Button>
+            </div>
+          ) : (
+          <>
           {currentView === "dashboard" && (
               <Dashboard
                 stats={dashboardStats}
@@ -450,7 +492,7 @@ export function InventoryApp() {
             <div className={cn("flex min-w-0 flex-1 gap-5", selectedItem && "flex-col lg:flex-row lg:items-start")}>
               <div className={cn("min-w-0 flex-1", selectedItem && "hidden lg:block")}>
                 <ItemGrid
-                  items={displayedItems}
+                  items={visibleItems}
                   folders={folders}
                   viewMode={viewMode}
                   onSelectItem={handleSelectItem}
@@ -458,11 +500,13 @@ export function InventoryApp() {
                   onDeleteItem={handleDeleteItem}
                   selectedItemId={selectedItem?.id ?? null}
                   emptyState={
-                    searchQuery
+                    isFiltered
                       ? {
                           title: "No items match",
-                          hint: `Nothing matches “${searchQuery}”. Try a different word, or clear the filter.`,
-                          action: { label: "Clear filter", onClick: () => setSearchQuery("") },
+                          hint: searchQuery
+                            ? `Nothing matches “${searchQuery}” with the current filters.`
+                            : "No items match these filters.",
+                          action: { label: "Clear filters", onClick: clearFilters },
                         }
                       : currentView === "low-stock"
                         ? { title: "All stocked up", hint: "No items are at or below their minimum quantity." }
@@ -484,6 +528,8 @@ export function InventoryApp() {
                 </div>
               )}
             </div>
+          )}
+          </>
           )}
         </div>
       </main>
