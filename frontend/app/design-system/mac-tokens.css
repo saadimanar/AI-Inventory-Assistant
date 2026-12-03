@@ -42,7 +42,9 @@
   --nav-radius: 8px;        /* nav items */
 
   /* ---- Layout ---- */
-  --sidebar-width: 15rem;            /* 240px (applied in the shell step) */
+  --sidebar-width: 15rem;            /* 240px */
+  --sidebar-collapsed-width: 4rem;   /* 64px icon rail */
+  --topbar-height: 4rem;             /* 64px */
   --form-max-width: 40rem;           /* 640px add/edit card */
 
   /* ---- Motion ---- */
@@ -153,8 +155,8 @@
   --mac-space-8: 2rem;
   --mac-space-10: 2.5rem;
   --mac-space-12: 3rem;
-  --mac-sidebar-width: 16rem;     /* unchanged until the shell step (main uses lg:ms-64) */
-  --mac-sidebar-collapsed: 4rem;
+  --mac-sidebar-width: var(--sidebar-width);
+  --mac-sidebar-collapsed: var(--sidebar-collapsed-width);
   --mac-toolbar-height: 3.25rem;
 
   --mac-border-width: 1px;

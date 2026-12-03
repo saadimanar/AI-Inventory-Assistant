@@ -5,6 +5,7 @@ import { useRouter, useSearchParams, usePathname } from "next/navigation"
 import { toast } from "sonner"
 import { AppShell } from "./app-shell"
 import { Sidebar } from "./sidebar"
+import { TopBar } from "./top-bar"
 import { Dashboard } from "./dashboard"
 import { Toolbar, ToolbarListActions } from "./toolbar"
 import { SetFoldersIcon } from "./dashboard"
@@ -349,12 +350,12 @@ export function InventoryApp() {
         currentView={currentView}
         currentFolderId={currentFolderId}
         lowStockCount={lowStockItems.length}
+        itemCount={items.length}
         onViewChange={handleViewChange}
         onFolderSelect={setCurrentFolderId}
         onAddFolder={handleAddFolder}
         onRenameFolder={handleRenameFolder}
         onDeleteFolder={handleDeleteFolder}
-        aiSearchHref="/ai-search"
         isSidebarCollapsed={isSidebarCollapsed}
         onToggleSidebar={toggleSidebar}
       />
@@ -362,12 +363,25 @@ export function InventoryApp() {
       {/* Main Content - margin when sidebar visible (RTL: ms) */}
       <main
         className={cn(
-          "flex min-w-0 flex-1 flex-col overflow-x-hidden pt-14 lg:pt-0 mac-transition",
-          "lg:ms-64",
-          isSidebarCollapsed && "lg:ms-16"
+          "flex min-w-0 flex-1 flex-col overflow-x-hidden mac-transition",
+          isSidebarCollapsed ? "lg:ms-sidebar-collapsed" : "lg:ms-sidebar"
         )}
       >
-        <div className="flex min-w-0 flex-1 flex-col gap-0 px-4 pb-4 pt-2 lg:px-6 lg:pb-6 lg:pt-6">
+        <TopBar
+          folders={folders}
+          displayName={userDisplayName}
+          lowStockItems={lowStockItems}
+          onAddItem={handleAddItem}
+          onAddFolder={handleAddFolder}
+          onOpenSettings={() => handleViewChange("settings")}
+          onViewLowStock={() => handleViewChange("low-stock")}
+          onSelectItem={(item) => {
+            // The detail panel lives in the list views
+            if (!["all-items", "low-stock", "folder"].includes(currentView)) handleViewChange("all-items")
+            handleSelectItem(item)
+          }}
+        />
+        <div className="flex min-w-0 flex-1 flex-col gap-0 px-4 pb-6 pt-2 lg:px-8 lg:pb-8">
           {/* Same toolbar/header on every page */}
           <Toolbar
             title={title}

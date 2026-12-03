@@ -9,6 +9,7 @@ import type { Folder } from "@/lib/inventory-types"
 import { cn } from "@/lib/utils"
 import { useChatSearch } from "@/lib/use-chat-search"
 import { ChatSearchResultCard } from "./chat-search-result-card"
+import { PAGE_SEARCH_INPUT_ID } from "./app-shell"
 
 interface AiSearchPageProps {
   folders: Folder[]
@@ -100,6 +101,7 @@ export function AiSearchPage({
             "rounded-lg"
           )}
           disabled={loading}
+          id={PAGE_SEARCH_INPUT_ID}
           aria-label="Message"
         />
         <Button
