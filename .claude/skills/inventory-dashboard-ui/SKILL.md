@@ -123,6 +123,10 @@ keep the brand color on `--primary`. Never let two different "accent" colors app
 Remove or neutralize the extra multi-color `--stat-*` tokens. The rule is **one accent color**;
 stat icons become neutral (`text-muted-foreground`) or accent.
 
+**Folder colors (user decision):** folder colors are user data, not UI chrome. Keep them, but only as
+small 8px round dots (`size-2 rounded-full`, inline `style={{ backgroundColor: folder.color }}`) next
+to folder names. Never use a folder color for backgrounds, borders, text or buttons.
+
 **Contrast notes (measured on white):** text 17.6, muted 5.9, accent 5.5 (4.9 on accent-soft) pass.
 These fail 4.5:1 as text: faint 2.6, success 3.5, danger 4.4, warning 3.0. So:
 - `text-faint`: only for placeholders, disabled text, chart axis ticks and decorative separators.
@@ -247,8 +251,13 @@ New folder, Import CSV, Ask AI (opens the ⌘K dialog). Wraps or scrolls horizon
 1. Say which files will change.
 2. Make the change.
 3. From `frontend/`: run `npm run lint` (see the eslint note above) and `npm run build`. Fix all errors.
-4. Check at **1440 / 1024 / 390** widths (dev server; use a browser tool if one is available,
-   otherwise ask the user for screenshots) and compare with `reference.png`.
+4. Check at **1440 / 1024 / 390** widths and compare with `reference.png`. Use the local demo mode
+   (see `SETUP.md` → "Local demo mode"): `docker compose -f docker-compose.dev.yml up -d` from the
+   repo root, then `scripts/dev-mock/dev-frontend.sh`. It logs in as the seeded mock user
+   "Jane Demo"; never use the owner's personal account. Screenshot with headless Chrome or
+   puppeteer-core (installed in the scratchpad, not the project) and check for console errors and
+   content clipped past the right edge. Chat search without `OPENAI_API_KEY` still answers
+   filter and summary questions.
 5. Summarize: what changed, what's left, anything that needs a decision.
 
 ## Final checklist
