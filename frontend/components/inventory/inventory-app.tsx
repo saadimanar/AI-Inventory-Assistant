@@ -325,14 +325,14 @@ export function InventoryApp() {
       case "dashboard":
         return { title: "Dashboard", subtitle: "Overview of your inventory" }
       case "all-items":
-        return { title: "All Items", subtitle: `${items.length} total items` }
+        return { title: "All items", subtitle: `${items.length} ${items.length === 1 ? "item" : "items"}` }
       case "low-stock":
-        return { title: "Low Stock", subtitle: `${lowStockItems.length} items need attention` }
+        return { title: "Low stock", subtitle: `${lowStockItems.length} ${lowStockItems.length === 1 ? "item needs" : "items need"} attention` }
       case "folder":
         const folder = folders.find((f) => f.id === currentFolderId)
         return {
           title: folder?.name || "Folder",
-          subtitle: `${displayedItems.length} items in this folder`,
+          subtitle: `${folder?.itemCount ?? 0} ${folder?.itemCount === 1 ? "item" : "items"} in this folder`,
         }
       case "settings":
         return { title: "Settings", subtitle: "Manage your preferences" }
@@ -397,7 +397,22 @@ export function InventoryApp() {
                   sortField={sortField}
                   sortDirection={sortDirection}
                   onSortChange={handleSortChange}
-                  onAddItem={handleAddItem}
+                  folderFilter={
+                    currentView === "low-stock"
+                      ? undefined
+                      : {
+                          folders,
+                          currentFolderId: currentView === "folder" ? currentFolderId : null,
+                          onChange: (folderId) => {
+                            if (folderId) {
+                              setCurrentFolderId(folderId)
+                              handleViewChange("folder")
+                            } else {
+                              handleViewChange("all-items")
+                            }
+                          },
+                        }
+                  }
                 />
               ) : undefined
             }
@@ -432,8 +447,8 @@ export function InventoryApp() {
             </ContentWindow>
           )}
           {(currentView === "all-items" || currentView === "low-stock" || currentView === "folder") && (
-            <div className={cn("flex min-w-0 flex-1 gap-0", selectedItem && "flex-col lg:flex-row")}>
-              <ContentWindow noPadding className={cn("min-h-0 flex-1", selectedItem && "hidden lg:block")}>
+            <div className={cn("flex min-w-0 flex-1 gap-5", selectedItem && "flex-col lg:flex-row lg:items-start")}>
+              <div className={cn("min-w-0 flex-1", selectedItem && "hidden lg:block")}>
                 <ItemGrid
                   items={displayedItems}
                   folders={folders}
@@ -441,10 +456,24 @@ export function InventoryApp() {
                   onSelectItem={handleSelectItem}
                   onEditItem={handleEditItem}
                   onDeleteItem={handleDeleteItem}
+                  selectedItemId={selectedItem?.id ?? null}
+                  emptyState={
+                    searchQuery
+                      ? {
+                          title: "No items match",
+                          hint: `Nothing matches “${searchQuery}”. Try a different word, or clear the filter.`,
+                          action: { label: "Clear filter", onClick: () => setSearchQuery("") },
+                        }
+                      : currentView === "low-stock"
+                        ? { title: "All stocked up", hint: "No items are at or below their minimum quantity." }
+                        : currentView === "folder"
+                          ? { title: "This folder is empty", hint: "Add an item and choose this folder.", action: { label: "Add item", onClick: handleAddItem } }
+                          : { title: "No items yet", hint: "Add your first item to start tracking stock.", action: { label: "Add item", onClick: handleAddItem } }
+                  }
                 />
-              </ContentWindow>
+              </div>
               {selectedItem && (
-                <div className="w-full min-w-0 flex-shrink-0 lg:w-96 lg:min-w-[24rem]">
+                <div className="w-full min-w-0 shrink-0 lg:sticky lg:top-topbar lg:w-96">
                   <ItemDetailPanel
                     item={selectedItem}
                     folder={folders.find((f) => f.id === selectedItem.folderId)}
