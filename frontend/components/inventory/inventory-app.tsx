@@ -517,7 +517,7 @@ export function InventoryApp() {
                 />
               </div>
               {selectedItem && (
-                <div className="w-full min-w-0 shrink-0 lg:sticky lg:top-topbar lg:w-96">
+                <div className="w-full min-w-0 shrink-0 lg:sticky lg:top-topbar lg:w-96 2xl:w-xl">
                   <ItemDetailPanel
                     item={selectedItem}
                     folder={folders.find((f) => f.id === selectedItem.folderId)}
