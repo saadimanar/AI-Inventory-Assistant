@@ -70,6 +70,22 @@ docker compose up opensearch api          # Terminal 1
 cd frontend && npm run dev                # Terminal 2
 ```
 
+**Local demo mode (no Supabase, seeded data):**
+
+For UI work and screenshots. Runs a local Postgres seeded with ~40 demo items
+for a mock user ("Jane Demo"); no login, no real account, ports bound to localhost.
+
+```bash
+docker compose -f docker-compose.dev.yml up -d --build   # db + opensearch + api (mock auth)
+scripts/dev-mock/dev-frontend.sh                          # http://localhost:3000
+```
+
+`dev-frontend.sh` overrides `frontend/.env.local` for that run only, so your
+Supabase settings stay untouched. Without `OPENAI_API_KEY`, browsing works, but
+adding items and chat search fail, and edits that change a name or description
+save but report an error. Reset the data with
+`docker compose -f docker-compose.dev.yml down -v`.
+
 **Production builds:**
 
 ```bash

@@ -1,0 +1,78 @@
+# Local mock-auth stack for UI work and screenshots. NOT for deployment.
+#
+#   docker compose -f docker-compose.dev.yml up -d --build
+#   scripts/dev-mock/dev-frontend.sh      # http://localhost:3000 (leaves frontend/.env.local untouched)
+#
+# - Postgres is local and seeded with demo data for a fixed mock user.
+# - No Supabase: the API accepts every request as MOCK_USER_ID.
+# - All ports bind to 127.0.0.1 only.
+# - OPENAI_API_KEY is optional. Without it, browsing works, but adding items and
+#   chat search fail, and edits to name/description save but report an error.
+# - Reset data: docker compose -f docker-compose.dev.yml down -v
+name: inventory-dev
+
+services:
+  db:
+    image: postgres:16-alpine
+    ports:
+      - "127.0.0.1:54329:5432"
+    environment:
+      POSTGRES_USER: inventory
+      POSTGRES_PASSWORD: inventory-dev-only
+      POSTGRES_DB: inventory
+    volumes:
+      - dev_pgdata:/var/lib/postgresql/data
+      # Runs once, on first start of an empty volume, in filename order.
+      - ./scripts/dev-mock/sql/00-auth-shim.sql:/docker-entrypoint-initdb.d/00-auth-shim.sql:ro
+      - ./backend/migrations/supabase-migration.sql:/docker-entrypoint-initdb.d/10-schema.sql:ro
+      - ./scripts/dev-mock/sql/20-seed-demo.sql:/docker-entrypoint-initdb.d/20-seed-demo.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inventory -d inventory"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  opensearch:
+    image: opensearchproject/opensearch:2.19.1
+    ports:
+      - "127.0.0.1:9200:9200"
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
+    volumes:
+      - dev_opensearch:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      opensearch:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://inventory:inventory-dev-only@db:5432/inventory
+      OPENSEARCH_URL: http://opensearch:9200
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # Mock auth: no Supabase settings on purpose, so every request is the mock user.
+      ALLOW_MOCK_AUTH: "true"
+      SUPABASE_URL: ""
+      SUPABASE_JWT_SECRET: ""
+      MOCK_USER_ID: "00000000-0000-0000-0000-000000000001"
+      MOCK_USER_DISPLAY_NAME: "Jane Demo"
+      CORS_ORIGINS: "http://localhost:3000"
+
+volumes:
+  dev_pgdata:
+  dev_opensearch:
