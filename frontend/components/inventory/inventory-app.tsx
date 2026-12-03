@@ -8,7 +8,6 @@ import { Sidebar } from "./sidebar"
 import { TopBar } from "./top-bar"
 import { Dashboard } from "./dashboard"
 import { Toolbar, ToolbarListActions } from "./toolbar"
-import { SetFoldersIcon } from "./dashboard"
 import { ContentWindow } from "./content-window"
 import { ItemGrid } from "./item-grid"
 import { LoadingSkeleton } from "./loading-skeleton"
@@ -18,7 +17,6 @@ import { ItemDetailPanel } from "./item-detail-panel"
 import { DeleteDialog } from "./delete-dialog"
 import { DashboardFolderDrawer } from "./dashboard-folder-drawer"
 import { Settings } from "./settings"
-import { Button } from "@/components/ui/button"
 import type { InventoryItem, Folder, ViewMode, SortField, SortDirection } from "@/lib/inventory-types"
 import { cn } from "@/lib/utils"
 import {
@@ -302,6 +300,12 @@ export function InventoryApp() {
     setSelectedItem(item)
   }
 
+  /** Open an item from anywhere: the detail panel lives in the list views. */
+  const openItem = (item: InventoryItem) => {
+    if (!["all-items", "low-stock", "folder"].includes(currentView)) handleViewChange("all-items")
+    handleSelectItem(item)
+  }
+
   const handleViewChange = (view: string) => {
     setCurrentView(view)
     setSearchQuery("")
@@ -375,30 +379,16 @@ export function InventoryApp() {
           onAddFolder={handleAddFolder}
           onOpenSettings={() => handleViewChange("settings")}
           onViewLowStock={() => handleViewChange("low-stock")}
-          onSelectItem={(item) => {
-            // The detail panel lives in the list views
-            if (!["all-items", "low-stock", "folder"].includes(currentView)) handleViewChange("all-items")
-            handleSelectItem(item)
-          }}
+          onSelectItem={openItem}
         />
         <div className="flex min-w-0 flex-1 flex-col gap-0 px-4 pb-6 pt-2 lg:px-8 lg:pb-8">
-          {/* Same toolbar/header on every page */}
+          {/* Page header (Home has its own welcome row) */}
+          {currentView !== "dashboard" && (
           <Toolbar
             title={title}
             subtitle={subtitle}
             children={
-              currentView === "dashboard" ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="default"
-                  className="ms-auto min-h-[44px] shrink-0 rounded-lg border-border hover:bg-accent mac-transition sm:min-h-0"
-                  onClick={() => setFolderDrawerOpen(true)}
-                >
-                  <SetFoldersIcon className="me-2 h-5 w-5" />
-                  Set Folders
-                </Button>
-              ) : currentView === "all-items" || currentView === "low-stock" || currentView === "folder" ? (
+              currentView === "all-items" || currentView === "low-stock" || currentView === "folder" ? (
                 <ToolbarListActions
                   searchQuery={searchQuery}
                   onSearchChange={setSearchQuery}
@@ -412,9 +402,9 @@ export function InventoryApp() {
               ) : undefined
             }
           />
+          )}
 
           {currentView === "dashboard" && (
-            <ContentWindow className="overflow-y-auto">
               <Dashboard
                 stats={dashboardStats}
                 lowStockItems={dashboardLowStockItems}
@@ -422,13 +412,19 @@ export function InventoryApp() {
                 items={dashboardItems}
                 folders={dashboardFolders}
                 userDisplayName={userDisplayName}
-                onViewLowStock={() => setCurrentView("low-stock")}
-                onViewAllItems={() => setCurrentView("all-items")}
-                onSelectItem={handleSelectItem}
+                onViewLowStock={() => handleViewChange("low-stock")}
+                onViewAllItems={() => handleViewChange("all-items")}
+                onSelectItem={openItem}
                 selectedFolderIds={dashboardFolderIds}
                 allFolders={folders}
+                onAddItem={handleAddItem}
+                onAddFolder={handleAddFolder}
+                onSelectFolder={(folderId) => {
+                  setCurrentFolderId(folderId)
+                  handleViewChange("folder")
+                }}
+                onChooseFolders={() => setFolderDrawerOpen(true)}
               />
-            </ContentWindow>
           )}
           {currentView === "settings" && (
             <ContentWindow>
