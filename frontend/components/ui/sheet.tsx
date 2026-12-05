@@ -59,7 +59,7 @@ function SheetContent({
       <DialogPrimitive.Content
         data-slot="sheet-content"
         className={cn(
-          "bg-card data-[state=open]:animate-in data-[state=closed]:animate-out fixed inset-y-0 z-50 flex h-full flex-col gap-0 border-border shadow-[var(--mac-shadow-lg)] duration-200 outline-none",
+          "bg-card data-[state=open]:animate-in data-[state=closed]:animate-out fixed inset-y-0 z-50 flex h-full flex-col gap-0 border-border shadow-popover duration-200 outline-none",
           side === "right" &&
             "end-0 w-full max-w-[min(100vw-2rem,20rem)] data-[state=closed]:slide-out-to-end data-[state=open]:slide-in-from-end",
           side === "left" &&
@@ -113,7 +113,7 @@ function SheetTitle({
   return (
     <DialogPrimitive.Title
       data-slot="sheet-title"
-      className={cn("text-lg font-semibold leading-none text-foreground", className)}
+      className={cn("text-card-title font-medium leading-snug text-foreground", className)}
       {...props}
     />
   )
