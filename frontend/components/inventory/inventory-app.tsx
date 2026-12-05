@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button"
 import { CloudOff, RotateCcw } from "lucide-react"
 import { Dashboard } from "./dashboard"
 import { Toolbar, ToolbarListActions } from "./toolbar"
-import { ContentWindow } from "./content-window"
 import { ItemGrid } from "./item-grid"
 import { LoadingSkeleton } from "./loading-skeleton"
 import { ItemFormDialog } from "./item-form-dialog"
@@ -484,9 +483,7 @@ export function InventoryApp() {
               />
           )}
           {currentView === "settings" && (
-            <ContentWindow>
-              <Settings />
-            </ContentWindow>
+            <Settings />
           )}
           {(currentView === "all-items" || currentView === "low-stock" || currentView === "folder") && (
             <div className={cn("flex min-w-0 flex-1 gap-5", selectedItem && "flex-col lg:flex-row lg:items-start")}>

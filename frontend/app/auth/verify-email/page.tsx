@@ -1,16 +1,25 @@
+import Link from 'next/link'
+import { MailCheck } from 'lucide-react'
+import { AuthShell } from '@/components/inventory/auth-shell'
+
 export default function VerifyEmailPage() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 dark:bg-black">
-      <div className="w-full max-w-md space-y-8 rounded-lg bg-white p-8 shadow-lg dark:bg-zinc-900">
-        <div className="text-center">
-          <h2 className="text-3xl font-bold text-black dark:text-zinc-50">
-            Check your email
-          </h2>
-          <p className="mt-4 text-gray-600 dark:text-gray-400">
-            We've sent you a confirmation link. Please check your email and click the link to verify your account.
-          </p>
-        </div>
+    <AuthShell
+      title="Check your email"
+      footer={
+        <Link href="/auth/login" className="text-primary hover:underline">
+          Back to sign in
+        </Link>
+      }
+    >
+      <div className="flex items-start gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-soft">
+          <MailCheck className="size-4 text-primary" aria-hidden />
+        </span>
+        <p className="text-body text-muted-foreground">
+          We’ve sent you a confirmation link. Open it to verify your account, then sign in.
+        </p>
       </div>
-    </div>
+    </AuthShell>
   )
 }
