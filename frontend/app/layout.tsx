@@ -34,9 +34,9 @@ export default function RootLayout({
           position="bottom-right"
           toastOptions={{
             classNames: {
-              toast: "rounded-xl border border-border bg-card shadow-[var(--mac-shadow-md)]",
+              toast: "rounded-card border border-border bg-card shadow-popover",
               title: "text-foreground font-medium",
-              description: "text-muted-foreground text-sm",
+              description: "text-muted-foreground text-label",
             },
           }}
         />
