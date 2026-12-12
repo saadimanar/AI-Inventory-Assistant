@@ -1,0 +1,7 @@
+# Test-only dependencies. Never installed in the production image
+# (.dockerignore excludes this file, and the Dockerfile only installs requirements.txt).
+-r requirements.txt
+
+pytest>=8
+# FastAPI's TestClient sends requests through an httpx-style client.
+httpx

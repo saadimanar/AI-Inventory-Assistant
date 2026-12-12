@@ -43,10 +43,48 @@ jobs:
           NEXT_PUBLIC_APP_URL: https://inventorygent.com
 
   # -----------------------------------------------------------------
+  # JOB 1b: Backend Tests (runs in parallel with continuous-integration)
+  # -----------------------------------------------------------------
+  # No Postgres service container: /health never touches the database and
+  # the SQLAlchemy engine is lazy, so a dummy DATABASE_URL is enough.
+  backend-tests:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: backend
+
+    # Dummy values only, never secrets. tests/conftest.py also forces these.
+    env:
+      DATABASE_URL: postgresql+psycopg2://test:test@127.0.0.1:1/test_db
+      OPENAI_API_KEY: sk-test-dummy-key
+      SUPABASE_JWT_SECRET: test-jwt-secret-not-real
+      ALLOW_MOCK_AUTH: "false"
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4.2.2
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11' # Must match the FROM image in backend/Dockerfile
+          cache: 'pip'
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+
+      - name: Install Dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run Tests
+        run: pytest
+
+  # -----------------------------------------------------------------
   # JOB 2: Continuous Deployment (Vercel Frontend + AWS Backend)
   # -----------------------------------------------------------------
   continuous-deployment:
-    needs: continuous-integration
+    needs: [continuous-integration, backend-tests]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
 
