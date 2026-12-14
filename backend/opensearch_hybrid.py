@@ -197,6 +197,35 @@ def _relevant_item_ids(
     return [item_id for item_id, value in similarity.items() if value >= cutoff]
 
 
+def _text_match(query_text: str, fields: list[str]) -> dict[str, Any]:
+    """Every query word must appear somewhere in the given fields."""
+    return {
+        "multi_match": {
+            "query": query_text,
+            "fields": fields,
+            "type": "cross_fields",
+            "operator": "and",
+        },
+    }
+
+
+def _matching_item_ids(
+    os_client: OpenSearch,
+    query: dict[str, Any],
+    user_filter: dict[str, Any],
+    limit: int,
+) -> list[str]:
+    response = os_client.search(
+        index=INDEX_NAME,
+        body={
+            "size": limit,
+            "_source": False,
+            "query": {"bool": {"filter": [user_filter], "must": [query]}},
+        },
+    )
+    return [hit["_id"] for hit in response["hits"]["hits"]]
+
+
 def hybrid_search_descriptions(
     *,
     query_text: str,
@@ -206,7 +235,10 @@ def hybrid_search_descriptions(
     opensearch_client: Optional[OpenSearch] = None,
 ) -> list[dict[str, Any]]:
     """
-    Run hybrid search: all-words match on description + kNN on description_vector.
+    Run hybrid search: all-words match on name/description + kNN on description_vector.
+    When the query names an item ("chair"), only text matches are returned, because
+    similarity scores cannot reliably separate a chair from a desk. Otherwise
+    ("something to sit on") similar items are included too.
     Uses the hybrid_search_pipeline for min_max + arithmetic_mean score blending.
     """
     trimmed = (query_text or "").strip()
@@ -217,7 +249,26 @@ def hybrid_search_descriptions(
     query_vector = create_description_embedding(openai_client, trimmed)
 
     user_filter = {"term": {"user_id": user_id}}
-    relevant_ids = _relevant_item_ids(os_client, query_vector, user_filter, limit)
+    text_query = _text_match(trimmed, ["name^3", "description"])
+    if _matching_item_ids(os_client, _text_match(trimmed, ["name"]), user_filter, 1):
+        relevant_ids = _matching_item_ids(os_client, text_query, user_filter, limit)
+    else:
+        relevant_ids = _relevant_item_ids(os_client, query_vector, user_filter, limit)
+        if not relevant_ids:
+            # Likely a typo ("chiar"): retry the name with fuzzy matching.
+            fuzzy_name = {
+                "match": {
+                    "name": {
+                        "query": trimmed,
+                        "operator": "and",
+                        "fuzziness": "AUTO",
+                        "prefix_length": 1,
+                    },
+                },
+            }
+            relevant_ids = _matching_item_ids(
+                os_client, fuzzy_name, user_filter, limit
+            )
 
     search_body: dict[str, Any] = {
         "_source": {"exclude": ["description_vector"]},
@@ -228,16 +279,7 @@ def hybrid_search_descriptions(
                     {
                         "bool": {
                             "filter": [user_filter],
-                            "must": [
-                                {
-                                    "match": {
-                                        "description": {
-                                            "query": trimmed,
-                                            "operator": "and",
-                                        },
-                                    },
-                                },
-                            ],
+                            "must": [text_query],
                         },
                     },
                     {

@@ -20,7 +20,7 @@ Create a free account to explore the dashboard, manage items and folders, and tr
 - **Hierarchical folders** — Nested folder tree with color coding, item counts (maintained by database triggers), and folder-scoped views.
 - **Dashboard & reporting** — Real-time stats: total items, inventory value, low-stock count, folder count, recent activity, and low-stock alerts.
 - **AI natural-language search** — Chat-style interface (`/ai-search`) where GPT-4o-mini extracts intent and filters from free-text queries.
-- **Hybrid search (OpenSearch)** — Combines all-words text match and kNN vector similarity on item descriptions using OpenAI `text-embedding-3-small` embeddings.
+- **Hybrid search (OpenSearch)** — Combines all-words text match on names and descriptions with kNN vector similarity on descriptions, using OpenAI `text-embedding-3-small` embeddings.
 - **Structured SQL filters** — SKU, price range, tags, folder, quantity, and low-stock queries run as parameterized PostgreSQL queries.
 - **Inventory Q&A** — Ask overview questions ("how many items do I have?", "what's my total value?") without running a search.
 - **Authentication** — Email/password signup and login via Supabase Auth; JWT validated on every API request with per-user data isolation.
@@ -115,7 +115,8 @@ RESTful endpoints scoped by authenticated user ID (`sub` from JWT). Key routes:
 
 ### Performance & scalability
 
-- **Relevance cutoff** — vector matches must reach a raw cosine similarity of 0.25 and at least 70% of the best match (`SEARCH_MIN_SIMILARITY`, `SEARCH_RELATIVE_SIMILARITY`), applied before scores are normalized for ranking.
+- **Name matches win** — when a query names an item (e.g. "chair"), only items containing those words are returned; misspelled names fall back to fuzzy matching.
+- **Relevance cutoff** — for other queries, vector matches must reach a raw cosine similarity of 0.25 and at least 70% of the best match (`SEARCH_MIN_SIMILARITY`, `SEARCH_RELATIVE_SIMILARITY`), applied before scores are normalized for ranking.
 - **Postgres hydration** — OpenSearch returns IDs + scores only; full item records fetched in a single `ANY(:item_ids)` query.
 - **OpenSearch startup resilience** — 30 retry attempts with 2s delay during index/pipeline provisioning.
 - **Gunicorn multi-worker** — 2 Uvicorn workers for concurrent request handling in production.
