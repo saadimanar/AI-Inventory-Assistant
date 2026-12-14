@@ -45,21 +45,37 @@ jobs:
   # -----------------------------------------------------------------
   # JOB 1b: Backend Tests (runs in parallel with continuous-integration)
   # -----------------------------------------------------------------
-  # No Postgres service container: /health never touches the database and
-  # the SQLAlchemy engine is lazy, so a dummy DATABASE_URL is enough.
+  # The API tests run real SQL, so this job gets a throwaway Postgres
+  # (same image as docker-compose.test.yml). OpenSearch and OpenAI are faked
+  # inside the tests, so they need no service here.
   backend-tests:
     runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: inventory_test
+        ports:
+          - 54330:5432
+        # Steps start only after this reports healthy.
+        options: >-
+          --health-cmd "pg_isready -U test -d inventory_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     defaults:
       run:
         working-directory: backend
 
-    # Dummy values only, never secrets. tests/conftest.py also forces these.
+    # Test-only values, never secrets. tests/conftest.py sets every other
+    # variable the app reads (DATABASE_URL, OPENAI_API_KEY, SUPABASE_*, ...).
     env:
-      DATABASE_URL: postgresql+psycopg2://test:test@127.0.0.1:1/test_db
-      OPENAI_API_KEY: sk-test-dummy-key
-      SUPABASE_JWT_SECRET: test-jwt-secret-not-real-0123456789abcdef
-      ALLOW_MOCK_AUTH: "false"
+      TEST_DATABASE_URL: postgresql+psycopg2://test:test@localhost:54330/inventory_test
+      REQUIRE_DB: "1" # In CI, an unreachable test DB fails the job instead of skipping tests.
 
     steps:
       - name: Checkout Code

@@ -1,0 +1,26 @@
+# Throwaway Postgres for backend tests. NOT for development or deployment.
+#
+#   docker compose -f docker-compose.test.yml up -d    # start (once)
+#   cd backend && .venv/bin/pytest                     # run tests
+#   docker compose -f docker-compose.test.yml down     # stop; all data is discarded
+#
+# Data lives in memory (tmpfs), and the tests rebuild the schema on every run.
+# Credentials are test-only and the port binds to 127.0.0.1.
+name: inventory-test
+
+services:
+  test-db:
+    image: postgres:16-alpine
+    ports:
+      - "127.0.0.1:54330:5432"
+    environment:
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: test
+      POSTGRES_DB: inventory_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U test -d inventory_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
