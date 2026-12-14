@@ -12,8 +12,10 @@ INDEX_NAME = "inventory_items"
 PIPELINE_NAME = "hybrid_search_pipeline"
 EMBEDDING_MODEL = "text-embedding-3-small"
 EMBEDDING_DIM = 1536
-# Drop weak hybrid matches (loose vector neighbors) common in small inventories.
-HYBRID_SEARCH_MIN_SCORE = 0.05
+# Relevance is judged on raw cosine similarity, before min_max rescaling hides it.
+MIN_SIMILARITY = float(os.environ.get("SEARCH_MIN_SIMILARITY", "0.25"))
+# Vector hits must also be this close to the best hit's similarity.
+RELATIVE_SIMILARITY = float(os.environ.get("SEARCH_RELATIVE_SIMILARITY", "0.70"))
 
 INDEX_BODY: dict[str, Any] = {
     "settings": {
@@ -162,6 +164,39 @@ def delete_item_from_index(
         return
 
 
+def _relevant_item_ids(
+    os_client: OpenSearch,
+    query_vector: list[float],
+    user_filter: dict[str, Any],
+    limit: int,
+) -> list[str]:
+    """IDs of the user's items whose raw cosine similarity is high enough."""
+    response = os_client.search(
+        index=INDEX_NAME,
+        body={
+            "size": limit,
+            "_source": False,
+            "query": {
+                "knn": {
+                    "description_vector": {
+                        "vector": query_vector,
+                        "k": limit,
+                        "filter": user_filter,
+                    },
+                },
+            },
+        },
+    )
+    # Lucene cosinesimil scores are (1 + cosine) / 2.
+    similarity = {
+        hit["_id"]: 2 * float(hit["_score"]) - 1 for hit in response["hits"]["hits"]
+    }
+    if not similarity:
+        return []
+    cutoff = max(MIN_SIMILARITY, max(similarity.values()) * RELATIVE_SIMILARITY)
+    return [item_id for item_id, value in similarity.items() if value >= cutoff]
+
+
 def hybrid_search_descriptions(
     *,
     query_text: str,
@@ -171,7 +206,7 @@ def hybrid_search_descriptions(
     opensearch_client: Optional[OpenSearch] = None,
 ) -> list[dict[str, Any]]:
     """
-    Run hybrid search: fuzzy match on description + kNN on description_vector.
+    Run hybrid search: all-words match on description + kNN on description_vector.
     Uses the hybrid_search_pipeline for min_max + arithmetic_mean score blending.
     """
     trimmed = (query_text or "").strip()
@@ -181,19 +216,28 @@ def hybrid_search_descriptions(
     os_client = opensearch_client or get_opensearch_client()
     query_vector = create_description_embedding(openai_client, trimmed)
 
+    user_filter = {"term": {"user_id": user_id}}
+    relevant_ids = _relevant_item_ids(os_client, query_vector, user_filter, limit)
+
     search_body: dict[str, Any] = {
         "_source": {"exclude": ["description_vector"]},
         "size": limit,
-        "post_filter": {"term": {"user_id": user_id}},
         "query": {
             "hybrid": {
                 "queries": [
                     {
-                        "match": {
-                            "description": {
-                                "query": trimmed,
-                                "fuzziness": "AUTO",
-                            },
+                        "bool": {
+                            "filter": [user_filter],
+                            "must": [
+                                {
+                                    "match": {
+                                        "description": {
+                                            "query": trimmed,
+                                            "operator": "and",
+                                        },
+                                    },
+                                },
+                            ],
                         },
                     },
                     {
@@ -201,6 +245,14 @@ def hybrid_search_descriptions(
                             "description_vector": {
                                 "vector": query_vector,
                                 "k": limit,
+                                "filter": {
+                                    "bool": {
+                                        "filter": [
+                                            user_filter,
+                                            {"ids": {"values": relevant_ids}},
+                                        ],
+                                    },
+                                },
                             },
                         },
                     },

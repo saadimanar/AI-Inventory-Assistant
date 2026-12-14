@@ -17,7 +17,6 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.pool import QueuePool
 
 from opensearch_hybrid import (
-    HYBRID_SEARCH_MIN_SCORE,
     delete_item_from_index,
     hybrid_search_descriptions,
     ingest_item,
@@ -697,11 +696,6 @@ def _run_hybrid_search(user_id: str, body: SearchRequest) -> list[dict[str, Any]
     except Exception:
         raise HTTPException(status_code=500, detail="OpenSearch hybrid search failed")
 
-    if not os_hits:
-        return []
-
-    # Trim loose semantic/hybrid noise before loading full items from Postgres.
-    os_hits = [hit for hit in os_hits if hit["score"] >= HYBRID_SEARCH_MIN_SCORE]
     if not os_hits:
         return []
 
